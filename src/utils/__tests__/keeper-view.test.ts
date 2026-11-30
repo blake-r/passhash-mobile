@@ -38,17 +38,17 @@ const wildcard: KeeperSettings = {
 describe("formatSettingsSummary", () => {
   it("renders every slot in fixed order so rows can be compared vertically", () => {
     expect(formatSettingsSummary(concrete)).toBe("0-9  · !@#  · Aa  · A-Za-z  · -123 · 16");
-    expect(formatSettingsSummary(wildcard)).toBe("*    · *    · *   · *       · *    · *");
-    expect(formatSettingsSummary({ ...wildcard, length: 12 })).toBe("*    · *    · *   · *       · *    · 12");
+    expect(formatSettingsSummary(wildcard)).toBe(" *   ·  *   ·  *  ·    *    ·  *   · *");
+    expect(formatSettingsSummary({ ...wildcard, length: 12 })).toBe(" *   ·  *   ·  *  ·    *    ·  *   · 12");
     expect(formatSettingsSummary({ ...concrete, digits: false })).toBe("-0-9 · !@#  · Aa  · A-Za-z  · -123 · 16");
     expect(formatSettingsSummary({ ...concrete, digitsOnly: true })).toBe("0-9  · !@#  · Aa  · A-Za-z  · 123  · 16");
     expect(formatSettingsSummary({ ...concrete, special: true })).toBe("0-9  · !@#  · Aa  · -A-Za-z · -123 · 16");
     expect(formatSettingsSummary({ ...concrete, length: null })).toBe("0-9  · !@#  · Aa  · A-Za-z  · -123 · *");
-    expect(formatSettingsSummary({ ...concrete, punctuation: null })).toBe("0-9  · *    · Aa  · A-Za-z  · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, punctuation: null })).toBe("0-9  ·  *   · Aa  · A-Za-z  · -123 · 16");
     expect(formatSettingsSummary({ ...concrete, mixedCase: false })).toBe("0-9  · !@#  · -Aa · A-Za-z  · -123 · 16");
-    expect(formatSettingsSummary({ ...concrete, digitsOnly: null })).toBe("0-9  · !@#  · Aa  · A-Za-z  · *    · 16");
-    expect(formatSettingsSummary({ ...concrete, special: null })).toBe("0-9  · !@#  · Aa  · *       · -123 · 16");
-    expect(formatSettingsSummary({ ...concrete, digits: null })).toBe("*    · !@#  · Aa  · A-Za-z  · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, digitsOnly: null })).toBe("0-9  · !@#  · Aa  · A-Za-z  ·  *   · 16");
+    expect(formatSettingsSummary({ ...concrete, special: null })).toBe("0-9  · !@#  · Aa  ·    *    · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, digits: null })).toBe(" *   · !@#  · Aa  · A-Za-z  · -123 · 16");
   });
 });
 

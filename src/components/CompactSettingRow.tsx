@@ -55,7 +55,7 @@ function CompactSettingRow({
         symbol: {
           fontSize: 14,
           fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-          color: theme.accent,
+          color: theme.accentInk,
           fontWeight: "600",
           marginRight: 8,
           minWidth: 50,

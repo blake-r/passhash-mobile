@@ -567,7 +567,7 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
     },
     legendToggle: {
       fontSize: 13,
-      color: theme.accent,
+      color: theme.accentInk,
       marginBottom: 6,
     },
     legendBody: {
@@ -591,7 +591,7 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
     },
     blobToggle: {
       fontSize: 13,
-      color: theme.accent,
+      color: theme.accentInk,
       marginBottom: 6,
     },
     entryCount: {

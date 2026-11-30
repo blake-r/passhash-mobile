@@ -125,11 +125,25 @@ function slotToken(slot: FieldSlot): string {
 }
 
 /**
+ * Pads a slot to its column width. Pinned values sit at the left edge so they read as a
+ * list; an open field is centred instead, because a lone marker hugging the left edge of
+ * every column made the all-open row look like scattered noise rather than six empty cells.
+ */
+function padSlot(token: string, width: number, state: SlotState): string {
+  if (state !== "any") {
+    return token.padEnd(width);
+  }
+  const spare = width - token.length;
+  const left = Math.floor(spare / 2);
+  return `${" ".repeat(left)}${token}${" ".repeat(spare - left)}`;
+}
+
+/**
  * Per-slot strings padded to their column width. Exported so padding correctness can be
  * asserted at slot level; the joined summary alone would hide a width bug.
  */
 export function formatSettingsSlots(settings: KeeperSettings): string[] {
-  return settingsSlots(settings).map((slot, index) => slotToken(slot).padEnd(SLOT_WIDTHS[index]));
+  return settingsSlots(settings).map((slot, index) => padSlot(slotToken(slot), SLOT_WIDTHS[index], slot.state));
 }
 
 /**

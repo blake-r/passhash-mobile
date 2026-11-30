@@ -64,7 +64,7 @@ function SiteHintsDropdown({ hints, onSelect, currentSiteTag }: SiteHintsDropdow
         },
         hintTextSelected: {
           fontWeight: "bold",
-          color: theme.accent,
+          color: theme.accentInk,
         },
       }),
     [theme],
