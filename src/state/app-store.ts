@@ -21,6 +21,7 @@ import {
   getPendingLegacyText,
   LegacySweep,
 } from "../utils/legacy-keeper";
+import { createSiteObj } from "../utils/site-tag";
 import {
   GeneratorFields,
   KeeperState,
@@ -189,7 +190,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { kind: "blocked", status: state.keeperStatus };
     }
 
-    const existing = state.keeperData.get(siteTag);
+    // Keeper is keyed by the base tag: the version suffix is a counter for the
+    // same site, so "bank:2" must find and protect the entry stored as "bank".
+    const existing = state.keeperData.get(createSiteObj(siteTag).tag);
     if (!existing) {
       const next = upsertSiteTag(state.keeperData, siteTag, siteSettings);
       set({ keeperData: next });

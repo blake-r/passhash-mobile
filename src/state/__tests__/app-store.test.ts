@@ -116,4 +116,23 @@ describe("storeSiteTag write policy", () => {
     expect(storage.writeKeeper).not.toHaveBeenCalled();
     expect(useAppStore.getState().keeperData.size).toBe(0);
   });
+
+  it("protects the stored entry when a versioned tag is generated", async () => {
+    useAppStore.setState({ keeperData: new Map([["bank", entry({ ...currentCodes, length: 12 })]]) });
+
+    // "bank:2" is the same site with a bumped counter, so it must find the
+    // entry stored as "bank" instead of silently replacing it.
+    const outcome = useAppStore.getState().storeSiteTag("bank:2", currentCodes);
+    expect(outcome).toEqual({ kind: "conflict" });
+    expect(storage.writeKeeper).not.toHaveBeenCalled();
+    expect(useAppStore.getState().keeperData.get("bank")?.settings.length).toBe(12);
+  });
+
+  it("updates the base entry when a versioned tag agrees with it", async () => {
+    useAppStore.setState({ keeperData: new Map([["bank", entry(currentCodes)]]) });
+
+    const outcome = useAppStore.getState().storeSiteTag("bank:2", currentCodes);
+    expect(outcome).toEqual({ kind: "unchanged" });
+    expect(useAppStore.getState().keeperData.has("bank")).toBe(true);
+  });
 });

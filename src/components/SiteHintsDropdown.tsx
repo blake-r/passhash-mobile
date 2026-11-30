@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TouchableOpacity, View, StyleSheet, Platform } from "react-native";
+import { ScrollView, Text, TouchableOpacity, View, StyleSheet, Platform } from "react-native";
 
 import { useTheme } from "../theme";
 
@@ -77,7 +77,9 @@ function SiteHintsDropdown({ hints, onSelect, currentSiteTag }: SiteHintsDropdow
 
   return (
     <View style={styles.container} accessibilityLabel={t("generator.hints.title")}>
-      <View>
+      {/* The list is longer than the box whenever a user has more than a handful
+          of tags, so it has to scroll instead of clipping the tail. */}
+      <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {hints.map((item, index) => {
           const tagStr = item.tag;
           const isSelected = tagStr === currentSiteTag;
@@ -96,7 +98,7 @@ function SiteHintsDropdown({ hints, onSelect, currentSiteTag }: SiteHintsDropdow
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 }

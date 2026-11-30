@@ -343,7 +343,9 @@ function GeneratorScreen(): React.JSX.Element {
     savedSettings.passwordLength !== passwordLength;
 
   const currentTag = toString(createSiteObj(siteTag));
-  const storedEntry = keeperData.get(currentTag);
+  // Keeper is keyed by the base tag, so a versioned tag ("bank:2") must look up
+  // the entry stored for its site instead of missing it.
+  const storedEntry = keeperData.get(createSiteObj(siteTag).tag);
   const currentCodes = generatorSettingsToCodes(settings);
   const storedSettingsDiffer = storedEntry !== undefined && !areSettingsEqual(storedEntry.settings, currentCodes);
   const showKeeperUpdate = keeperWritable && hashWord.length > 0 && storedSettingsDiffer;
