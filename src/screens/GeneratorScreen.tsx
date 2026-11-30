@@ -12,12 +12,14 @@ import { useAppStore, GeneratorSettings, generatorSettingsToCodes } from "../sta
 import { useTheme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { filterHints } from "../utils/hints";
-import { areSettingsEqual } from "../utils/keeper";
+import { areSettingsCompatible } from "../utils/keeper";
+import { differingFields } from "../utils/keeper-view";
 import { createSiteObj, toString } from "../utils/site-tag";
 
 import { makeStyles } from "./GeneratorScreen.styles";
 
 import type { KeepObj } from "../utils/keeper";
+import type { KeeperFieldKey } from "../utils/keeper-view";
 
 // Master key clear timeout (30 seconds, matching QtQuick)
 const MASTER_KEY_CLEAR_TIMEOUT = 30000;
@@ -26,6 +28,15 @@ interface StatusMessage {
   text: string;
   color: string;
 }
+
+const KEEPER_FIELD_LABELS: Record<KeeperFieldKey, string> = {
+  digits: "generator.requirements.digits",
+  punctuation: "generator.requirements.punctuation",
+  mixedCase: "generator.requirements.mixedCase",
+  special: "generator.restrictions.noSpecial",
+  digitsOnly: "generator.restrictions.digitsOnly",
+  length: "generator.restrictions.size",
+};
 
 function GeneratorScreen(): React.JSX.Element {
   const { t } = useTranslation();
@@ -347,8 +358,15 @@ function GeneratorScreen(): React.JSX.Element {
   // the entry stored for its site instead of missing it.
   const storedEntry = keeperData.get(createSiteObj(siteTag).tag);
   const currentCodes = generatorSettingsToCodes(settings);
-  const storedSettingsDiffer = storedEntry !== undefined && !areSettingsEqual(storedEntry.settings, currentCodes);
+  // The store blocks a write only when the settings are incompatible, so the
+  // prompt has to use the same predicate: a wildcard entry is filled silently
+  // on the next Generate and never needs a decision.
+  const storedSettingsDiffer = storedEntry !== undefined && !areSettingsCompatible(storedEntry.settings, currentCodes);
   const showKeeperUpdate = keeperWritable && hashWord.length > 0 && storedSettingsDiffer;
+  const differingFieldLabels =
+    storedEntry === undefined
+      ? []
+      : differingFields(storedEntry.settings, currentCodes).map((field) => t(KEEPER_FIELD_LABELS[field]));
 
   const handleUpdateSavedSettings = useCallback(async (): Promise<void> => {
     const updated = await updateSavedSettings(currentTag);
@@ -499,7 +517,14 @@ function GeneratorScreen(): React.JSX.Element {
           {/* Saved settings differ from the current ones: explicit update only */}
           {showKeeperUpdate && (
             <View style={styles.keeperUpdateRow} testID="keeper-update-row">
-              <Text style={styles.keeperUpdateText}>{t("generator.keeper.settingsDiffer")}</Text>
+              <View style={styles.keeperUpdateTextGroup}>
+                <Text style={styles.keeperUpdateText}>{t("generator.keeper.settingsDiffer")}</Text>
+                {differingFieldLabels.length > 0 ? (
+                  <Text style={styles.keeperUpdateDiff} testID="keeper-update-diff">
+                    {t("generator.keeper.differingFields", { fields: differingFieldLabels.join(", ") })}
+                  </Text>
+                ) : null}
+              </View>
               <TouchableOpacity
                 style={styles.keeperUpdateButton}
                 onPress={handleUpdateSavedSettings}

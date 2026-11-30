@@ -61,7 +61,8 @@
       "settingsDiffer": "Die gespeicherten Einstellungen für diese Seite weichen von den aktuellen ab.",
       "updateSettings": "Gespeicherte Einstellungen aktualisieren",
       "settingsUpdated": "Gespeicherte Einstellungen aktualisiert",
-      "settingsUpdateFailed": "Gespeicherte Einstellungen konnten nicht aktualisiert werden"
+      "settingsUpdateFailed": "Gespeicherte Einstellungen konnten nicht aktualisiert werden",
+      "differingFields": "Abweichend: {{fields}}"
     }
   },
   "keeper": {
@@ -136,7 +137,10 @@
       "action": "Neuesten wiederherstellen",
       "done": "Frühere Verwalter-Daten wiederhergestellt",
       "failed": "Frühere Verwalter-Daten konnten nicht wiederhergestellt werden"
-    }
+    },
+    "wildcard": "beliebige Einstellungen",
+    "showRawData": "Rohdaten anzeigen",
+    "hideRawData": "Rohdaten ausblenden"
   },
   "settings": {
     "language": {

@@ -61,7 +61,8 @@
       "settingsDiffer": "Saved settings for this site differ from the current ones.",
       "updateSettings": "Update saved settings",
       "settingsUpdated": "Saved settings updated",
-      "settingsUpdateFailed": "Could not update saved settings"
+      "settingsUpdateFailed": "Could not update saved settings",
+      "differingFields": "Differs in: {{fields}}"
     }
   },
   "keeper": {
@@ -136,7 +137,10 @@
       "action": "Restore most recent",
       "done": "Previous keeper data restored",
       "failed": "Could not restore previous keeper data"
-    }
+    },
+    "wildcard": "any settings",
+    "showRawData": "Show raw data",
+    "hideRawData": "Hide raw data"
   },
   "settings": {
     "language": {

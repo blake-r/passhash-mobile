@@ -12,6 +12,8 @@ import { useTheme, Theme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { isValidKeeperText, parseKeeperText, serializeKeeperData } from "../utils/keeper";
 import { exportKeeperToFile, isFileTransferAvailable, pickKeeperFileText } from "../utils/keeper-file";
+import { isWildcardEntry, settingsTokens, sortEntries } from "../utils/keeper-view";
+import { toString } from "../utils/site-tag";
 
 interface StatusMessageState {
   text: string;
@@ -82,8 +84,10 @@ function KeeperScreen(): React.JSX.Element {
   // Backup outcomes stay on screen: a toast that fades in 1.5s cannot be
   // compared against a file the user just saved somewhere else.
   const [receipt, setReceipt] = useState<string | null>(null);
+  const [showRawData, setShowRawData] = useState(false);
 
   const keeperText = useMemo(() => serializeKeeperData(keeperData), [keeperData]);
+  const entries = useMemo(() => sortEntries(keeperData), [keeperData]);
   const entryCount = keeperData.size;
   const readable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
 
@@ -312,24 +316,60 @@ function KeeperScreen(): React.JSX.Element {
         />
       )}
 
-      {/* Keeper data text area */}
-      <View style={styles.textAreaContainer} accessibilityLabel={t("tabs.keeper")}>
-        <TextInput
-          style={styles.textArea}
-          value={readable ? keeperText : ""}
-          multiline={true}
-          editable={false}
-          selectTextOnFocus
-          accessibilityLabel={t("keeper.dataLabel")}
-          accessibilityRole="none"
-          accessibilityHint={t("keeper.dataHintReadOnly")}
-          testID="keeper-data-textarea"
-        />
-      </View>
+      {/* What is actually kept: the reason this screen exists */}
+      {readable ? (
+        <View style={styles.entryList} testID="keeper-entry-list">
+          {entries.map((keepObj) => {
+            const tag = toString(keepObj);
+            const summary = isWildcardEntry(keepObj.settings)
+              ? t("keeper.wildcard")
+              : settingsTokens(keepObj.settings).join(" · ");
+            return (
+              <View
+                key={tag}
+                style={styles.entryRow}
+                accessible
+                accessibilityLabel={`${tag}, ${summary}`}
+                testID="keeper-entry-row"
+              >
+                <Text style={styles.entryTag}>{tag}</Text>
+                <Text style={styles.entrySettings}>{summary}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
 
       <Text style={styles.entryCount} testID="keeper-entry-count">
         {readable ? t("keeper.entryCount", { count: entryCount }) : t("keeper.entriesUnavailable")}
       </Text>
+
+      {/* The serialized form stays reachable for anyone comparing with a file */}
+      <TouchableOpacity
+        onPress={() => setShowRawData((previous) => !previous)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showRawData }}
+        accessibilityLabel={showRawData ? t("keeper.hideRawData") : t("keeper.showRawData")}
+        testID="keeper-blob-toggle"
+      >
+        <Text style={styles.blobToggle}>{showRawData ? t("keeper.hideRawData") : t("keeper.showRawData")}</Text>
+      </TouchableOpacity>
+
+      {showRawData ? (
+        <View style={styles.textAreaContainer} accessibilityLabel={t("tabs.keeper")}>
+          <TextInput
+            style={styles.textArea}
+            value={readable ? keeperText : ""}
+            multiline={true}
+            editable={false}
+            selectTextOnFocus
+            accessibilityLabel={t("keeper.dataLabel")}
+            accessibilityRole="none"
+            accessibilityHint={t("keeper.dataHintReadOnly")}
+            testID="keeper-data-textarea"
+          />
+        </View>
+      ) : null}
 
       {/* Status message */}
       <StatusMessage text={statusMsg.text} color={statusMsg.color} />
@@ -446,6 +486,34 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       textAlignVertical: "top",
       backgroundColor: theme.input,
       color: theme.text,
+    },
+    entryList: {
+      borderWidth: 1,
+      borderColor: theme.inputBorder,
+      borderRadius: theme.radii.control,
+      backgroundColor: theme.input,
+      marginBottom: 6,
+    },
+    entryRow: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.border,
+    },
+    entryTag: {
+      fontSize: 15,
+      color: theme.text,
+      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    },
+    entrySettings: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginTop: 2,
+    },
+    blobToggle: {
+      fontSize: 13,
+      color: theme.accent,
+      marginBottom: 6,
     },
     entryCount: {
       fontSize: 12,

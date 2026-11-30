@@ -47,5 +47,5 @@ tags:
 - tapOn:
     id: "keeper-retry-button"
 - assertVisible:
-    id: "keeper-data-textarea"
+    id: "keeper-entry-row"
     text: ".*locked-check.*"
