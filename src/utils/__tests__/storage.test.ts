@@ -111,7 +111,32 @@ describe("quarantine ring", () => {
     const restored = await restoreQuarantine(slots[0].id);
     expect(restored).toBe(true);
     await expect(AsyncStorage.getItem(KEEPER_DATA_STORAGE_KEY)).resolves.toBe(original);
-    await expect(listQuarantine()).resolves.toHaveLength(0);
+
+    // Restoring is itself a destructive write: the state it replaced stays
+    // restorable, so an accidental restore can be undone.
+    const afterRestore = await listQuarantine();
+    expect(afterRestore).toHaveLength(1);
+    expect(afterRestore[0].intent).toBe("overwrite");
+    await expect(restoreQuarantine(afterRestore[0].id)).resolves.toBe(true);
+    await expect(loadKeeperState()).resolves.toEqual({ status: "ok", text: "bank=dO16" });
+  });
+
+  it("quarantines legacy plaintext as ciphertext before restoring over it", async () => {
+    await AsyncStorage.setItem(KEEPER_DATA_STORAGE_KEY, "legacy=D8");
+    await loadKeeperState();
+    await writeKeeper("kept=D8", "import");
+
+    const slots = await listQuarantine();
+    expect(slots).toHaveLength(1);
+
+    // The snapshot of the plaintext state must not be readable without the key.
+    const stored = await AsyncStorage.getItem("@PasswordHasher:Keeper.quarantine.0");
+    expect(stored).not.toBeNull();
+    const parsed = JSON.parse(stored as string) as { envelope: string };
+    expect(parsed.envelope.startsWith("v1:")).toBe(true);
+
+    await expect(restoreQuarantine(slots[0].id)).resolves.toBe(true);
+    await expect(loadKeeperState()).resolves.toEqual({ status: "ok", text: "legacy=D8" });
   });
 
   it("does not quarantine non-destructive writes", async () => {

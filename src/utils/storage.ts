@@ -375,19 +375,7 @@ export function getCachedQuarantine(): QuarantineEntry[] {
   return quarantineCache;
 }
 
-async function quarantineCurrent(intentToRecord: KeeperWriteIntent): Promise<void> {
-  let raw: string | null = null;
-  try {
-    raw = await AsyncStorage.getItem(SETTINGS_KEYS.KEEPER_DATA);
-  } catch (error) {
-    console.error("Error reading keeper data for quarantine:", error);
-    return;
-  }
-  // Only ciphertext is quarantined: plaintext snapshots would create a second
-  // unencrypted copy of keeper on disk, which this change exists to remove.
-  if (!raw || !isEncryptedEnvelope(raw)) {
-    return;
-  }
+async function pushQuarantine(envelope: string, intentToRecord: KeeperWriteIntent): Promise<void> {
   const existing = await readQuarantineSlots();
   if (existing.length >= QUARANTINE_SLOTS) {
     incrementCounter("quarantine.evicted");
@@ -396,9 +384,30 @@ async function quarantineCurrent(intentToRecord: KeeperWriteIntent): Promise<voi
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     intent: intentToRecord,
     createdAt: Date.now(),
-    envelope: raw,
+    envelope,
   };
   await writeQuarantineSlots([entry, ...existing].slice(0, QUARANTINE_SLOTS));
+}
+
+async function quarantineCurrent(intentToRecord: KeeperWriteIntent): Promise<void> {
+  let raw: string | null = null;
+  try {
+    raw = await AsyncStorage.getItem(SETTINGS_KEYS.KEEPER_DATA);
+  } catch (error) {
+    console.error("Error reading keeper data for quarantine:", error);
+    return;
+  }
+  if (!raw) {
+    return;
+  }
+  // Ciphertext is stored verbatim; re-encrypting would change the bytes because
+  // every encryption uses a fresh IV. Legacy plaintext is encrypted first so the
+  // ring never becomes a second unencrypted copy of keeper on disk.
+  const envelope = isEncryptedEnvelope(raw) ? raw : await encryptKeeperData(raw);
+  if (!envelope) {
+    return;
+  }
+  await pushQuarantine(envelope, intentToRecord);
 }
 
 /** Restores a quarantined snapshot verbatim, after proving the key still opens it. */
@@ -411,10 +420,14 @@ export async function restoreQuarantine(id: string): Promise<boolean> {
   const entry = slots[index];
   try {
     await decryptKeeperData(entry.envelope);
+    // Restoring overwrites live data, so the state being replaced has to become
+    // undoable too - otherwise the undo mechanism is itself irreversible.
+    await quarantineCurrent("overwrite");
     await AsyncStorage.setItem(SETTINGS_KEYS.KEEPER_DATA, entry.envelope);
     keeperStatus = "ok";
     incrementCounter("keeper.recover.quarantine");
-    await writeQuarantineSlots(slots.filter((_, slotIndex) => slotIndex !== index));
+    const remaining = (await readQuarantineSlots()).filter((slot) => slot.id !== id);
+    await writeQuarantineSlots(remaining);
     return true;
   } catch (error) {
     console.error("Error restoring quarantined keeper data:", error);
