@@ -10,3 +10,5 @@ Keep lines short and written for users — no file names or internal refactors.
 - Neues Design: neues App-Icon sowie dunkles und helles Theme.
 - Sprache und Design lassen sich jetzt im neuen Tab Einstellungen verwalten.
 - Die Edge-to-Edge-Darstellung und das Verhalten der Systemleisten unter Android wurden verbessert.
+- Der Keeper meldet jetzt, wenn gespeicherte Einstellungen nicht geöffnet werden können, und kann sie aus der Einstellungsdatei der Vorgängerversion wiederherstellen.
+- Keeper lässt sich in eine Datei sichern und wieder importieren; die Zwischenablage dient nur dem schnellen Teilen.

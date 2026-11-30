@@ -10,3 +10,5 @@ Keep lines short and written for users — no file names or internal refactors.
 - New look: fresh app icon plus dark and light themes, system or manual.
 - Manage language and theme from the new Settings tab.
 - Improved edge-to-edge display and system bar behavior on Android.
+- Keeper now tells you when saved settings cannot be opened, and can recover them from the previous version's settings file.
+- Back up keeper to a file and import it back; the clipboard copy is only for quick sharing.

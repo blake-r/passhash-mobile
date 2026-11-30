@@ -2,19 +2,57 @@
 
 import { create } from "zustand";
 
-import { parseKeeperText, serializeKeeperData, upsertSiteTag, KeepObj, KeeperSettings } from "../utils/keeper";
+import { incrementCounter } from "../utils/diagnostics";
 import {
-  AppSettings,
-  loadSettings,
+  areSettingsCompatible,
+  areSettingsEqual,
+  fillMissingSettings,
+  KeepObj,
+  KeeperSettings,
+  mergeKeeperText,
+  parseKeeperText,
+  serializeKeeperData,
+  upsertSiteTag,
+} from "../utils/keeper";
+import {
+  clearPendingLegacy,
+  deletePendingLegacyFile,
+  evaluateLegacySweep,
+  getPendingLegacyText,
+  LegacySweep,
+} from "../utils/legacy-keeper";
+import {
+  GeneratorFields,
+  KeeperState,
+  KeeperStatus,
+  listQuarantine,
+  loadGeneratorSettings,
+  loadKeeperState,
   loadThemePreference,
-  saveSetting,
+  QuarantineEntry,
+  restoreQuarantine as restoreQuarantineStorage,
   saveSettings,
   saveThemePreference,
   StoredThemePreference,
+  writeKeeper,
 } from "../utils/storage";
 
-export type GeneratorSettings = Omit<AppSettings, "keeperData">;
+export type GeneratorSettings = GeneratorFields;
 export type SettingField = keyof GeneratorSettings;
+
+export type StoreSiteTagOutcome =
+  | { kind: "created" }
+  | { kind: "updated" }
+  | { kind: "unchanged" }
+  | { kind: "conflict" }
+  | { kind: "blocked"; status: KeeperStatus };
+
+export interface LoadedPayload {
+  settings: GeneratorSettings;
+  themePreference: StoredThemePreference;
+  keeperState: KeeperState;
+  sweep: LegacySweep;
+}
 
 interface AppState {
   loaded: boolean;
@@ -22,13 +60,25 @@ interface AppState {
   // Snapshot of the persisted settings, used by the UI to detect unsaved changes
   savedSettings: GeneratorSettings;
   keeperData: Map<string, KeepObj>;
+  keeperStatus: KeeperStatus;
+  legacySweep: LegacySweep;
+  quarantine: QuarantineEntry[];
   themePreference: StoredThemePreference;
 
   initialize: () => Promise<void>;
+  applyLoadedPayload: (payload: LoadedPayload) => void;
+  retryKeeperLoad: () => Promise<void>;
+  refreshAfterBlockedWrite: () => Promise<void>;
   setSetting: <K extends SettingField>(field: K, value: GeneratorSettings[K]) => void;
   persistSettings: () => Promise<void>;
-  storeSiteTag: (siteTag: string, settings: KeeperSettings) => void;
-  setKeeperText: (keeperText: string) => Promise<void>;
+  storeSiteTag: (siteTag: string, settings: KeeperSettings) => StoreSiteTagOutcome;
+  updateSavedSettings: (siteTag: string) => Promise<boolean>;
+  importKeeperText: (keeperText: string) => Promise<boolean>;
+  discardKeeper: () => Promise<boolean>;
+  recoverFromLegacy: () => Promise<string[]>;
+  keepKeeperOnly: () => Promise<void>;
+  restoreQuarantineEntry: (id: string) => Promise<boolean>;
+  refreshQuarantine: () => Promise<void>;
   setThemePreference: (preference: StoredThemePreference) => void;
 }
 
@@ -41,31 +91,80 @@ const DEFAULT_GENERATOR_SETTINGS: GeneratorSettings = {
   passwordLength: 8,
 };
 
+export function generatorSettingsToCodes(settings: GeneratorSettings): KeeperSettings {
+  return {
+    digits: settings.digits,
+    punctuation: settings.punctuation,
+    mixedCase: settings.mixedCase,
+    special: !settings.noSpecial,
+    digitsOnly: settings.digitsOnly,
+    length: settings.passwordLength,
+  };
+}
+
+function isReadable(status: KeeperStatus): boolean {
+  return status === "ok" || status === "legacy-plaintext";
+}
+
+async function persistKeeperMap(keeperData: Map<string, KeepObj>): Promise<boolean> {
+  const result = await writeKeeper(serializeKeeperData(keeperData), "generate");
+  if (!result.ok) {
+    await useAppStore.getState().refreshAfterBlockedWrite();
+  }
+  return result.ok;
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   loaded: false,
   settings: { ...DEFAULT_GENERATOR_SETTINGS },
   savedSettings: { ...DEFAULT_GENERATOR_SETTINGS },
   keeperData: new Map<string, KeepObj>(),
+  keeperStatus: "ok",
+  legacySweep: { kind: "none" },
+  quarantine: [],
   themePreference: "system",
 
   initialize: async (): Promise<void> => {
-    const stored = await loadSettings();
+    const stored = await loadGeneratorSettings();
     const themePreference = await loadThemePreference();
-    const settings: GeneratorSettings = {
-      digits: stored.digits,
-      punctuation: stored.punctuation,
-      mixedCase: stored.mixedCase,
-      noSpecial: stored.noSpecial,
-      digitsOnly: stored.digitsOnly,
-      passwordLength: stored.passwordLength,
-    };
+    const keeperState = await loadKeeperState();
+    const settings = stored as GeneratorSettings;
     set({
       loaded: true,
       settings,
       savedSettings: { ...settings },
-      keeperData: parseKeeperText(stored.keeperData),
+      keeperData: parseKeeperText(keeperState.text),
+      keeperStatus: keeperState.status,
+      quarantine: await listQuarantine(),
       themePreference,
     });
+  },
+
+  applyLoadedPayload: ({ settings, themePreference, keeperState, sweep }): void => {
+    set({
+      loaded: true,
+      settings,
+      savedSettings: { ...settings },
+      keeperData: parseKeeperText(keeperState.text),
+      keeperStatus: keeperState.status,
+      legacySweep: sweep,
+      themePreference,
+    });
+  },
+
+  retryKeeperLoad: async (): Promise<void> => {
+    const keeperState = await loadKeeperState();
+    const sweep = await evaluateLegacySweep(keeperState);
+    set({
+      keeperData: parseKeeperText(keeperState.text),
+      keeperStatus: keeperState.status,
+      legacySweep: sweep,
+    });
+  },
+
+  refreshAfterBlockedWrite: async (): Promise<void> => {
+    const keeperState = await loadKeeperState();
+    set({ keeperData: parseKeeperText(keeperState.text), keeperStatus: keeperState.status });
   },
 
   setThemePreference: (preference): void => {
@@ -83,14 +182,116 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ savedSettings: { ...settings } });
   },
 
-  storeSiteTag: (siteTag, siteSettings): void => {
-    const keeperData = upsertSiteTag(get().keeperData, siteTag, siteSettings);
-    set({ keeperData });
-    saveSetting("keeperData", serializeKeeperData(keeperData));
+  storeSiteTag: (siteTag, siteSettings): StoreSiteTagOutcome => {
+    const state = get();
+    if (!isReadable(state.keeperStatus)) {
+      incrementCounter("keeper.write.blockedByStatus");
+      return { kind: "blocked", status: state.keeperStatus };
+    }
+
+    const existing = state.keeperData.get(siteTag);
+    if (!existing) {
+      const next = upsertSiteTag(state.keeperData, siteTag, siteSettings);
+      set({ keeperData: next });
+      void persistKeeperMap(next);
+      return { kind: "created" };
+    }
+
+    if (!areSettingsCompatible(existing.settings, siteSettings)) {
+      // Never overwrite stored intent silently; the UI offers an explicit update.
+      return { kind: "conflict" };
+    }
+
+    const merged = fillMissingSettings(existing.settings, siteSettings);
+    if (areSettingsEqual(existing.settings, merged)) {
+      return { kind: "unchanged" };
+    }
+
+    const next = upsertSiteTag(state.keeperData, siteTag, merged);
+    set({ keeperData: next });
+    void persistKeeperMap(next);
+    return { kind: "updated" };
   },
 
-  setKeeperText: async (keeperText): Promise<void> => {
-    set({ keeperData: parseKeeperText(keeperText) });
-    await saveSettings({ keeperData: keeperText });
+  updateSavedSettings: async (siteTag): Promise<boolean> => {
+    const state = get();
+    if (!isReadable(state.keeperStatus)) {
+      incrementCounter("keeper.write.blockedByStatus");
+      return false;
+    }
+    const next = upsertSiteTag(state.keeperData, siteTag, generatorSettingsToCodes(state.settings));
+    const result = await writeKeeper(serializeKeeperData(next), "overwrite");
+    if (!result.ok) {
+      return false;
+    }
+    set({ keeperData: next });
+    return true;
+  },
+
+  importKeeperText: async (keeperText): Promise<boolean> => {
+    const result = await writeKeeper(keeperText, "import");
+    if (!result.ok) {
+      return false;
+    }
+    set({ keeperData: parseKeeperText(keeperText), keeperStatus: "ok", legacySweep: { kind: "none" } });
+    clearPendingLegacy();
+    await get().refreshQuarantine();
+    return true;
+  },
+
+  discardKeeper: async (): Promise<boolean> => {
+    const result = await writeKeeper("", "discard");
+    if (!result.ok) {
+      return false;
+    }
+    set({ keeperData: new Map<string, KeepObj>(), keeperStatus: "ok", legacySweep: { kind: "none" } });
+    await get().refreshQuarantine();
+    return true;
+  },
+
+  recoverFromLegacy: async (): Promise<string[]> => {
+    const legacyText = getPendingLegacyText();
+    if (!legacyText) {
+      return [];
+    }
+    const baseText = serializeKeeperData(get().keeperData);
+    const merged = mergeKeeperText(baseText, legacyText);
+    const result = await writeKeeper(merged.text, "recover");
+    if (!result.ok) {
+      return [];
+    }
+    incrementCounter("keeper.recover.legacyFile");
+    set({
+      keeperData: parseKeeperText(merged.text),
+      keeperStatus: "ok",
+      legacySweep: { kind: "none" },
+      quarantine: await listQuarantine(),
+    });
+    await deletePendingLegacyFile();
+    return merged.addedTags;
+  },
+
+  keepKeeperOnly: async (): Promise<void> => {
+    await deletePendingLegacyFile();
+    set({ legacySweep: { kind: "none" } });
+  },
+
+  restoreQuarantineEntry: async (id): Promise<boolean> => {
+    const restored = await restoreQuarantineStorage(id);
+    if (!restored) {
+      return false;
+    }
+    const keeperState = await loadKeeperState();
+    set({
+      keeperData: parseKeeperText(keeperState.text),
+      keeperStatus: keeperState.status,
+      quarantine: await listQuarantine(),
+      legacySweep: { kind: "none" },
+    });
+    return true;
+  },
+
+  refreshQuarantine: async (): Promise<void> => {
+    set({ quarantine: await listQuarantine() });
   },
 }));

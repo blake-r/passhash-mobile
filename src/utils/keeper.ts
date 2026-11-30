@@ -139,3 +139,64 @@ export function ifnull<T>(value: T | null | undefined, defval: T): T {
   }
   return value;
 }
+
+const SETTING_FIELDS: readonly (keyof KeeperSettings)[] = [
+  "digits",
+  "punctuation",
+  "mixedCase",
+  "special",
+  "digitsOnly",
+  "length",
+];
+
+/**
+ * Two setting sets are compatible when they never disagree: a null field is a
+ * wildcard (imported records carry no codes at all), so filling it with a
+ * concrete value adds information instead of contradicting stored intent.
+ */
+export function areSettingsCompatible(a: KeeperSettings, b: KeeperSettings): boolean {
+  return SETTING_FIELDS.every((field) => a[field] === null || b[field] === null || a[field] === b[field]);
+}
+
+/** Fills wildcard fields of `stored` with concrete values from `incoming`. */
+export function fillMissingSettings(stored: KeeperSettings, incoming: KeeperSettings): KeeperSettings {
+  const result: KeeperSettings = { ...stored };
+  SETTING_FIELDS.forEach((field) => {
+    if (result[field] === null && incoming[field] !== null) {
+      result[field] = incoming[field];
+    }
+  });
+  return result;
+}
+
+export function areSettingsEqual(a: KeeperSettings, b: KeeperSettings): boolean {
+  return SETTING_FIELDS.every((field) => ifnull(a[field], null) === ifnull(b[field], null));
+}
+
+/**
+ * Gap-fill merge used by legacy recovery: entries present in `base` win, entries
+ * only present in `extra` are added. Nothing is ever overwritten.
+ */
+export function mergeKeeperText(baseText: string, extraText: string): { text: string; addedTags: string[] } {
+  const merged = parseKeeperText(baseText);
+  const addedTags: string[] = [];
+  parseKeeperText(extraText).forEach((keepObj, tag) => {
+    if (!merged.has(tag)) {
+      merged.set(tag, keepObj);
+      addedTags.push(tag);
+    }
+  });
+  return { text: serializeKeeperData(merged), addedTags };
+}
+
+/** Tags present in `text` but missing from `existing`. */
+export function findMissingTags(existingText: string, text: string): string[] {
+  const existing = parseKeeperText(existingText);
+  const missing: string[] = [];
+  parseKeeperText(text).forEach((_keepObj, tag) => {
+    if (!existing.has(tag)) {
+      missing.push(tag);
+    }
+  });
+  return missing;
+}

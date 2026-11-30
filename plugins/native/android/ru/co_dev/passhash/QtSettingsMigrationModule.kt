@@ -313,29 +313,41 @@ class QtSettingsMigrationModule(reactContext: ReactApplicationContext) : ReactCo
     }
 
     /**
-     * Clear Qt config file after successful migration (optional).
-     * This renames the file to .backup to preserve data.
+     * Delete the Qt config file after a verified migration.
+     * The file holds keeper entries in plaintext, so it is removed rather than
+     * renamed: a leftover copy would contradict "keeper is encrypted at rest".
+     * A `.backup` sibling left by older builds is removed as well.
      */
     @ReactMethod
     fun clearQtSettings(promise: Promise) {
         try {
             val qtConfigFile = getQtConfigFile()
+            var removed = true
             if (qtConfigFile != null && qtConfigFile.exists()) {
-                val backupFile = File(qtConfigFile.parentFile, "${qtConfigFile.name}.backup")
-                if (qtConfigFile.renameTo(backupFile)) {
-                    android.util.Log.d("QtMigration", "Qt config file backed up to: ${backupFile.absolutePath}")
-                    promise.resolve(true)
+                if (qtConfigFile.delete()) {
+                    android.util.Log.d("QtMigration", "Qt config file deleted: ${qtConfigFile.absolutePath}")
                 } else {
-                    android.util.Log.w("QtMigration", "Failed to backup Qt config file")
-                    promise.resolve(false)
+                    android.util.Log.w("QtMigration", "Failed to delete Qt config file")
+                    removed = false
                 }
             } else {
-                android.util.Log.d("QtMigration", "Qt config file not found, nothing to clear")
-                promise.resolve(true)
+                android.util.Log.d("QtMigration", "Qt config file not found, nothing to delete")
             }
+
+            val backupFile = qtConfigFile?.let { File(it.parentFile, "${it.name}.backup") }
+            if (backupFile != null && backupFile.exists()) {
+                if (backupFile.delete()) {
+                    android.util.Log.d("QtMigration", "Qt config backup deleted: ${backupFile.absolutePath}")
+                } else {
+                    android.util.Log.w("QtMigration", "Failed to delete Qt config backup")
+                    removed = false
+                }
+            }
+
+            promise.resolve(removed)
         } catch (e: Exception) {
-            android.util.Log.e("QtMigration", "Error clearing Qt settings", e)
-            promise.reject("CLEAR_ERROR", "Failed to clear Qt settings", e)
+            android.util.Log.e("QtMigration", "Error deleting Qt settings", e)
+            promise.reject("CLEAR_ERROR", "Failed to delete Qt settings", e)
         }
     }
 }

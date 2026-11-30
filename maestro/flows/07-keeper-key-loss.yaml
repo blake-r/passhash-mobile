@@ -1,0 +1,58 @@
+appId: ru.co_dev.passhash
+tags:
+  - core
+---
+# Keeper durability: a lost device key must be detected, must never be
+# overwritten by a Generate, and must stay detected across a relaunch.
+- clearState
+- launchApp
+- tapOn:
+    id: "site-tag-input"
+- tapOn:
+    text: "Cancel"
+    optional: true
+- inputText: "keyloss-check"
+- tapOn:
+    id: "master-key-input"
+- inputText: "test"
+- tapOn:
+    id: "generate-button"
+- assertVisible:
+    id: "password-output"
+
+# Reproduce the post-restore state: ciphertext stays, the key is deleted.
+- tapOn:
+    id: "tab-settings"
+- scrollUntilVisible:
+    element:
+      id: "dev-simulate-lost-key"
+    direction: DOWN
+- tapOn:
+    id: "dev-simulate-lost-key"
+- tapOn:
+    text: "OK"
+    optional: true
+- stopApp
+- launchApp
+
+# The keeper tab reports the loss instead of showing an empty keeper.
+- tapOn:
+    id: "tab-keeper"
+- assertVisible:
+    text: "KEEPER_KEY_LOST"
+
+# Generating again must not replace the ciphertext with a single entry.
+- tapOn:
+    id: "tab-generator"
+- tapOn:
+    id: "generate-button"
+- assertVisible:
+    id: "keeper-paused-banner"
+
+# A second relaunch proves the guard held across a restart.
+- stopApp
+- launchApp
+- tapOn:
+    id: "tab-keeper"
+- assertVisible:
+    text: "KEEPER_KEY_LOST"

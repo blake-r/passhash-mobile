@@ -55,6 +55,13 @@
     "hints": {
       "title": "Site tag hints",
       "placeholder": "Enter site tag to get hints..."
+    },
+    "keeper": {
+      "paused": "Keeper is not writable right now, so this password is not saved. Open the Keeper tab for details.",
+      "settingsDiffer": "Saved settings for this site differ from the current ones.",
+      "updateSettings": "Update saved settings",
+      "settingsUpdated": "Saved settings updated",
+      "settingsUpdateFailed": "Could not update saved settings"
     }
   },
   "keeper": {
@@ -63,6 +70,7 @@
     "exportSuccess": "Keeper data exported into clipboard",
     "exportFailed": "Failed to export data",
     "importSuccess": "Keeper data imported from clipboard",
+    "importSuccessCount": "Imported entries: {{count}}",
     "importFailed": "Failed to import data",
     "importConfirmation": {
       "title": "Import confirmation",
@@ -73,7 +81,55 @@
     },
     "emptyClipboard": "Clipboard is empty",
     "invalidClipboard": "Clipboard does not contain keeper data",
-    "emptyState": "Press 'Export' to save data or 'Import' to load data"
+    "emptyState": "Press 'Export' to save data or 'Import' to load data",
+    "entryCount": "Entries: {{count}}",
+    "exportFile": "Export file",
+    "importFile": "Import file",
+    "copyToClipboard": "Copy",
+    "pasteFromClipboard": "Paste",
+    "exportFileSuccess": "Exported entries: {{count}}",
+    "exportFileFailed": "Failed to create the backup file",
+    "exportFileUnavailable": "File sharing is not available on this device",
+    "importFileUnavailable": "File import is not available on this device",
+    "nothingToExport": "There is nothing to export yet",
+    "status": {
+      "keyUnavailable": {
+        "title": "Keeper is temporarily unreadable",
+        "message": "The device key could not be read, usually because the screen is locked. Your data is untouched.",
+        "retry": "Retry",
+        "retried": "Retried reading keeper data"
+      },
+      "keyLost": {
+        "title": "Keeper data cannot be opened on this device",
+        "message": "The encryption key that belongs to this data is gone, for example after restoring a backup onto another device. Import a backup file, recover from legacy settings, or discard the unreadable data."
+      }
+    },
+    "discard": {
+      "action": "Discard unreadable data",
+      "confirmTitle": "Discard keeper data?",
+      "confirmMessage": "This removes all keeper entries ({{count}}) from this device. A copy is kept for undo until the next destructive action.",
+      "confirmOk": "Discard",
+      "done": "Keeper data discarded",
+      "failed": "Could not discard keeper data"
+    },
+    "recoverLegacy": {
+      "action": "Recover {{count}} entries from legacy settings",
+      "done": "Recovered entries: {{count}}",
+      "failed": "Could not recover legacy settings"
+    },
+    "mergeLegacy": {
+      "title": "Legacy settings hold {{count}} entries missing from keeper",
+      "message": "These entries exist only in the old plaintext settings file. Merge them into keeper, or keep keeper as it is and delete the old file.",
+      "keepOnly": "Keep keeper only",
+      "kept": "Legacy settings file deleted"
+    },
+    "quarantine": {
+      "title": "Previous keeper data available",
+      "message": "Snapshots kept before destructive actions: {{count}}",
+      "action": "Restore previous data",
+      "done": "Previous keeper data restored",
+      "failed": "Could not restore previous keeper data"
+    }
   },
   "settings": {
     "language": {
@@ -84,6 +140,22 @@
       "system": "System",
       "dark": "Dark",
       "light": "Light"
+    },
+    "diagnostics": {
+      "title": "Keeper diagnostics",
+      "hint": "Local counters only. Nothing is sent anywhere.",
+      "empty": "No keeper events recorded yet",
+      "copyReport": "Copy report",
+      "copied": "Report copied to clipboard",
+      "devHint": "Developer tools (debug builds only)",
+      "simulateLostKey": "Simulate lost key",
+      "restoreKey": "Restore stashed key",
+      "simulateLocked": "Simulate locked keychain once",
+      "lostKeySet": "Key deleted, ciphertext kept. Relaunch the app.",
+      "lostKeyFailed": "No key to simulate a loss for",
+      "keyRestored": "Stashed key restored. Relaunch the app.",
+      "keyRestoreFailed": "No stashed key found",
+      "lockedSet": "The next key read will fail once"
     }
   },
   "common": {

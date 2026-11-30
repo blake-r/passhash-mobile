@@ -12,10 +12,8 @@ import i18n, { getInitialLanguage } from "./i18n/i18n";
 import GeneratorScreen from "./screens/GeneratorScreen";
 import KeeperScreen from "./screens/KeeperScreen";
 import SettingsScreen from "./screens/SettingsScreen";
-import { useAppStore } from "./state/app-store";
 import { useTheme } from "./theme";
-import { checkQtMigrationAvailable, performQtMigration } from "./utils/QtSettingsMigration";
-import { applyMigratedSettings, isFirstLaunch } from "./utils/storage";
+import { bootstrapApp } from "./utils/bootstrap";
 
 const Tab = createBottomTabNavigator();
 
@@ -53,48 +51,9 @@ function App(): React.JSX.Element {
       .finally(() => setLanguageReady(true));
   }, []);
 
-  // Load settings and keeper data into the store
+  // Load settings, keeper data and Qt migration in one ordered sequence
   useEffect((): void => {
-    useAppStore
-      .getState()
-      .initialize()
-      .catch((error) => console.error("Error initializing app store:", error));
-  }, []);
-
-  // Perform automatic migration from Qt settings on first launch
-  useEffect((): void => {
-    const migrateSettings = async (): Promise<void> => {
-      try {
-        // Check if this is the first launch of React Native app
-        const firstLaunch = await isFirstLaunch();
-        if (!firstLaunch) {
-          // Not first launch, skip migration
-          return;
-        }
-
-        // Check if Qt settings are available for migration
-        const hasQtSettings = await checkQtMigrationAvailable();
-        if (!hasQtSettings) {
-          console.log("No Qt settings found, skipping migration");
-          return;
-        }
-
-        // Perform migration
-        const result = await performQtMigration();
-        if (result.success && result.migratedSettings) {
-          // Apply migrated settings to AsyncStorage and reload the store
-          await applyMigratedSettings(result.migratedSettings);
-          await useAppStore.getState().initialize();
-          console.log("Qt settings migrated successfully");
-        } else {
-          console.warn("Qt migration failed or no settings to migrate:", result.error);
-        }
-      } catch (error) {
-        console.error("Error during Qt settings migration:", error);
-      }
-    };
-
-    migrateSettings();
+    bootstrapApp().catch((error) => console.error("Error during app bootstrap:", error));
   }, []);
 
   if (!languageReady) {
