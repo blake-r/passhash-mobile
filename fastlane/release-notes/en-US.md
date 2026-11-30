@@ -12,3 +12,6 @@ Keep lines short and written for users — no file names or internal refactors.
 - Improved edge-to-edge display and system bar behavior on Android.
 - Keeper now tells you when saved settings cannot be opened, and can recover them from the previous version's settings file.
 - Back up keeper to a file and import it back; the clipboard copy is only for quick sharing.
+- Keeper now shows your saved sites as a readable list instead of raw encrypted text.
+- Site tag hints list every saved site instead of stopping after five.
+- Generating for a versioned tag (+1) no longer overwrites the saved settings of that site.

@@ -8,13 +8,32 @@ tags:
 - launchApp
 - tapOn:
     id: "tab-keeper"
-# Migrated keeper entries: latin tags and a Cyrillic one decoded from \xNN escapes
+# Migrated keeper entries are readable as rows: latin tags and a Cyrillic one
+# decoded from \xNN escapes.
 - assertVisible:
-    id: "keeper-data-textarea"
+    id: "keeper-entry-row"
     text: ".*example\\.com.*"
 - assertVisible:
-    id: "keeper-data-textarea"
+    id: "keeper-entry-row"
     text: ".*github\\.com.*"
 - assertVisible:
-    id: "keeper-data-textarea"
+    id: "keeper-entry-row"
     text: ".*кошелек.*"
+# The serialized form stays reachable behind the disclosure, so this flow remains
+# the end-to-end witness that the file format still matches the Qt layout.
+- tapOn:
+    id: "keeper-blob-toggle"
+- assertVisible:
+    id: "keeper-data-textarea"
+    text: ".*example\\.com=.*"
+
+# First focus on an empty Site tag lists every kept tag with zero typing. The
+# fixture seeds keeper and this mount starts with an empty tag, so nothing here
+# can populate the list except focus itself.
+- tapOn:
+    id: "tab-generator"
+- tapOn:
+    id: "site-tag-input"
+- assertVisible:
+    id: "site-hint-row"
+    text: ".*example\\.com.*"

@@ -29,5 +29,5 @@ tags:
 - tapOn:
     id: "tab-keeper"
 - assertVisible:
-    id: "keeper-data-textarea"
+    id: "keeper-entry-row"
     text: ".*example\\.com.*"

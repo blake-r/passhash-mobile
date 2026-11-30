@@ -61,7 +61,8 @@
       "settingsDiffer": "Saved settings for this site differ from the current ones.",
       "updateSettings": "Update saved settings",
       "settingsUpdated": "Saved settings updated",
-      "settingsUpdateFailed": "Could not update saved settings"
+      "settingsUpdateFailed": "Could not update saved settings",
+      "differingFields": "Differs in: {{fields}}"
     }
   },
   "keeper": {
@@ -74,24 +75,29 @@
     "importFailed": "Failed to import data",
     "importConfirmation": {
       "title": "Import confirmation",
-      "message": "Import replaces the current keeper data with the current clipboard text.\nAre you sure you want to import?",
+      "message": "Import replaces the current keeper data.\nCurrent entries: {{current}}\nEntries in file: {{incoming}} ({{fileName}})",
       "cancel": "Cancel",
       "ok": "OK",
       "unchanged": "Keeper data is left unchanged"
     },
     "emptyClipboard": "Clipboard is empty",
     "invalidClipboard": "Clipboard does not contain keeper data",
-    "emptyState": "Press 'Export' to save data or 'Import' to load data",
-    "entryCount": "Entries: {{count}}",
+    "emptyState": "Nothing is kept yet. Entries appear when you generate a password for a site; import a backup file to restore them.",
+    "entryCount_one": "{{count}} entry kept",
+    "entryCount_other": "{{count}} entries kept",
+    "entriesUnavailable": "Entries unavailable while keeper cannot be opened",
     "exportFile": "Export file",
     "importFile": "Import file",
     "copyToClipboard": "Copy",
     "pasteFromClipboard": "Paste",
-    "exportFileSuccess": "Exported entries: {{count}}",
+    "exportReceipt_one": "Backup ready · {{fileName}} · {{count}} entry · choose where to save it",
+    "exportReceipt_other": "Backup ready · {{fileName}} · {{count}} entries · choose where to save it",
     "exportFileFailed": "Failed to create the backup file",
     "exportFileUnavailable": "File sharing is not available on this device",
     "importFileUnavailable": "File import is not available on this device",
     "nothingToExport": "There is nothing to export yet",
+    "dataLabel": "Keeper data",
+    "dataHintReadOnly": "Read-only keeper data. Select the text to copy it.",
     "status": {
       "keyUnavailable": {
         "title": "Keeper is temporarily unreadable",
@@ -107,29 +113,34 @@
     "discard": {
       "action": "Discard unreadable data",
       "confirmTitle": "Discard keeper data?",
-      "confirmMessage": "This removes all keeper entries ({{count}}) from this device. A copy is kept for undo until the next destructive action.",
+      "confirmMessage": "Entries removed from this device: {{count}}. A copy is kept for undo until the next destructive action.",
       "confirmOk": "Discard",
       "done": "Keeper data discarded",
       "failed": "Could not discard keeper data"
     },
     "recoverLegacy": {
-      "action": "Recover {{count}} entries from legacy settings",
+      "action_one": "Recover {{count}} entry from legacy settings",
+      "action_other": "Recover {{count}} entries from legacy settings",
       "done": "Recovered entries: {{count}}",
       "failed": "Could not recover legacy settings"
     },
     "mergeLegacy": {
-      "title": "Legacy settings hold {{count}} entries missing from keeper",
+      "title_one": "Legacy settings hold {{count}} entry missing from keeper",
+      "title_other": "Legacy settings hold {{count}} entries missing from keeper",
       "message": "These entries exist only in the old plaintext settings file. Merge them into keeper, or keep keeper as it is and delete the old file.",
       "keepOnly": "Keep keeper only",
       "kept": "Legacy settings file deleted"
     },
     "quarantine": {
       "title": "Previous keeper data available",
-      "message": "Snapshots kept before destructive actions: {{count}}",
-      "action": "Restore previous data",
+      "message": "Saved snapshots before destructive actions: {{count}}. Only the most recent one can be restored.",
+      "action": "Restore most recent",
       "done": "Previous keeper data restored",
       "failed": "Could not restore previous keeper data"
-    }
+    },
+    "wildcard": "any settings",
+    "showRawData": "Show raw data",
+    "hideRawData": "Hide raw data"
   },
   "settings": {
     "language": {

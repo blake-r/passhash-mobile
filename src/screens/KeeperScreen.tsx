@@ -12,6 +12,8 @@ import { useTheme, Theme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { isValidKeeperText, parseKeeperText, serializeKeeperData } from "../utils/keeper";
 import { exportKeeperToFile, isFileTransferAvailable, pickKeeperFileText } from "../utils/keeper-file";
+import { isWildcardEntry, settingsTokens, sortEntries } from "../utils/keeper-view";
+import { toString } from "../utils/site-tag";
 
 interface StatusMessageState {
   text: string;
@@ -79,8 +81,13 @@ function KeeperScreen(): React.JSX.Element {
   const refreshQuarantine = useAppStore((state) => state.refreshQuarantine);
 
   const [statusMsg, setStatusMsg] = useState<StatusMessageState>({ text: "", color: theme.textMuted });
+  // Backup outcomes stay on screen: a toast that fades in 1.5s cannot be
+  // compared against a file the user just saved somewhere else.
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [showRawData, setShowRawData] = useState(false);
 
   const keeperText = useMemo(() => serializeKeeperData(keeperData), [keeperData]);
+  const entries = useMemo(() => sortEntries(keeperData), [keeperData]);
   const entryCount = keeperData.size;
   const readable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
 
@@ -98,9 +105,9 @@ function KeeperScreen(): React.JSX.Element {
       return;
     }
     try {
-      const shared = await exportKeeperToFile(keeperText);
-      if (shared) {
-        showStatus(t("keeper.exportFileSuccess", { count: entryCount }), theme.status.success);
+      const result = await exportKeeperToFile(keeperText);
+      if (result.status === "shared") {
+        setReceipt(t("keeper.exportReceipt", { fileName: result.fileName, count: entryCount }));
       } else {
         showStatus(t("keeper.exportFileUnavailable"), theme.status.warning);
       }
@@ -111,6 +118,10 @@ function KeeperScreen(): React.JSX.Element {
   }, [keeperText, entryCount, showStatus, t, theme]);
 
   const handleExportClipboard = useCallback(async (): Promise<void> => {
+    if (!keeperText) {
+      showStatus(t("keeper.nothingToExport"), theme.status.warning);
+      return;
+    }
     try {
       await copyWithAutoClear(keeperText);
       showStatus(t("keeper.exportSuccess"), theme.status.success);
@@ -120,34 +131,43 @@ function KeeperScreen(): React.JSX.Element {
   }, [keeperText, showStatus, t, theme]);
 
   const applyImportedText = useCallback(
-    async (text: string): Promise<void> => {
+    async (text: string, sourceLabel: string): Promise<void> => {
       if (!isValidKeeperText(text)) {
         showStatus(t("keeper.invalidClipboard"), theme.status.error);
         return;
       }
       const parsedCount = parseKeeperText(text).size;
-      Alert.alert(t("keeper.importConfirmation.title"), t("keeper.importConfirmation.message"), [
-        {
-          text: t("keeper.importConfirmation.cancel"),
-          style: "cancel",
-          onPress: (): void => {
-            showStatus(t("keeper.importConfirmation.unchanged"), theme.status.info);
+      Alert.alert(
+        t("keeper.importConfirmation.title"),
+        t("keeper.importConfirmation.message", {
+          current: entryCount,
+          incoming: parsedCount,
+          fileName: sourceLabel,
+        }),
+        [
+          {
+            text: t("keeper.importConfirmation.cancel"),
+            style: "cancel",
+            onPress: (): void => {
+              showStatus(t("keeper.importConfirmation.unchanged"), theme.status.info);
+            },
           },
-        },
-        {
-          text: t("keeper.importConfirmation.ok"),
-          onPress: async (): Promise<void> => {
-            const imported = await importKeeperText(text);
-            if (imported) {
-              showStatus(t("keeper.importSuccessCount", { count: parsedCount }), theme.status.warning);
-            } else {
-              showStatus(t("keeper.importFailed"), theme.status.error);
-            }
+          {
+            text: t("keeper.importConfirmation.ok"),
+            onPress: async (): Promise<void> => {
+              const imported = await importKeeperText(text);
+              if (imported) {
+                setReceipt(t("keeper.importSuccessCount", { count: parsedCount }));
+                showStatus(t("keeper.importSuccess"), theme.status.success);
+              } else {
+                showStatus(t("keeper.importFailed"), theme.status.error);
+              }
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
-    [importKeeperText, showStatus, t, theme],
+    [entryCount, importKeeperText, showStatus, t, theme],
   );
 
   const handleImportFile = useCallback(async (): Promise<void> => {
@@ -156,11 +176,11 @@ function KeeperScreen(): React.JSX.Element {
         showStatus(t("keeper.importFileUnavailable"), theme.status.warning);
         return;
       }
-      const text = await pickKeeperFileText();
-      if (text === null) {
+      const picked = await pickKeeperFileText();
+      if (picked === null) {
         return;
       }
-      await applyImportedText(text);
+      await applyImportedText(picked.text, picked.fileName);
     } catch (error) {
       console.error("Keeper file import failed:", error);
       showStatus(t("keeper.importFailed"), theme.status.error);
@@ -174,7 +194,7 @@ function KeeperScreen(): React.JSX.Element {
         showStatus(t("keeper.emptyClipboard"), theme.status.warning);
         return;
       }
-      await applyImportedText(clipboardContent);
+      await applyImportedText(clipboardContent, t("keeper.pasteFromClipboard"));
     } catch {
       showStatus(t("keeper.importFailed"), theme.status.error);
     }
@@ -296,27 +316,78 @@ function KeeperScreen(): React.JSX.Element {
         />
       )}
 
-      {/* Keeper data text area */}
-      <View style={styles.textAreaContainer} accessibilityLabel={t("tabs.keeper")}>
-        <TextInput
-          style={styles.textArea}
-          value={readable ? keeperText : ""}
-          multiline={true}
-          editable={false}
-          selectTextOnFocus
-          accessibilityLabel="Keeper data"
-          accessibilityRole="none"
-          accessibilityHint="Read-only keeper data"
-          testID="keeper-data-textarea"
-        />
-      </View>
+      {/* What is actually kept: the reason this screen exists */}
+      {readable ? (
+        <View style={styles.entryList} testID="keeper-entry-list">
+          {entries.map((keepObj) => {
+            const tag = toString(keepObj);
+            const summary = isWildcardEntry(keepObj.settings)
+              ? t("keeper.wildcard")
+              : settingsTokens(keepObj.settings).join(" · ");
+            return (
+              <View
+                key={tag}
+                style={styles.entryRow}
+                accessible
+                accessibilityLabel={`${tag}, ${summary}`}
+                testID="keeper-entry-row"
+              >
+                <Text style={styles.entryTag}>{tag}</Text>
+                <Text style={styles.entrySettings}>{summary}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
 
       <Text style={styles.entryCount} testID="keeper-entry-count">
-        {t("keeper.entryCount", { count: entryCount })}
+        {readable ? t("keeper.entryCount", { count: entryCount }) : t("keeper.entriesUnavailable")}
       </Text>
+
+      {/* The serialized form stays reachable for anyone comparing with a file */}
+      <TouchableOpacity
+        onPress={() => setShowRawData((previous) => !previous)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showRawData }}
+        accessibilityLabel={showRawData ? t("keeper.hideRawData") : t("keeper.showRawData")}
+        testID="keeper-blob-toggle"
+      >
+        <Text style={styles.blobToggle}>{showRawData ? t("keeper.hideRawData") : t("keeper.showRawData")}</Text>
+      </TouchableOpacity>
+
+      {showRawData ? (
+        <View style={styles.textAreaContainer} accessibilityLabel={t("tabs.keeper")}>
+          <TextInput
+            style={styles.textArea}
+            value={readable ? keeperText : ""}
+            multiline={true}
+            editable={false}
+            selectTextOnFocus
+            accessibilityLabel={t("keeper.dataLabel")}
+            accessibilityRole="none"
+            accessibilityHint={t("keeper.dataHintReadOnly")}
+            testID="keeper-data-textarea"
+          />
+        </View>
+      ) : null}
 
       {/* Status message */}
       <StatusMessage text={statusMsg.text} color={statusMsg.color} />
+
+      {/* Backup receipt stays until the next backup action */}
+      {receipt ? (
+        <View style={styles.receipt} testID="keeper-receipt">
+          <Text style={styles.receiptText}>{receipt}</Text>
+          <TouchableOpacity
+            onPress={() => setReceipt(null)}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.cancel")}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Text style={styles.receiptDismiss}>×</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Export/Import buttons */}
       <View style={styles.buttonRow}>
@@ -416,10 +487,62 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       backgroundColor: theme.input,
       color: theme.text,
     },
+    entryList: {
+      borderWidth: 1,
+      borderColor: theme.inputBorder,
+      borderRadius: theme.radii.control,
+      backgroundColor: theme.input,
+      marginBottom: 6,
+    },
+    entryRow: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.border,
+    },
+    entryTag: {
+      fontSize: 15,
+      color: theme.text,
+      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    },
+    entrySettings: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginTop: 2,
+    },
+    blobToggle: {
+      fontSize: 13,
+      color: theme.accent,
+      marginBottom: 6,
+    },
     entryCount: {
       fontSize: 12,
-      color: theme.textMuted,
+      // textMuted measures 3.02:1 on dark and 2.10:1 on light - below AA for
+      // normal text, so this line uses the secondary token instead.
+      color: theme.textSecondary,
       marginBottom: 4,
+    },
+    receipt: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      marginBottom: 4,
+      borderWidth: 1,
+      borderColor: theme.cardBorder,
+      borderRadius: theme.radii.card,
+      backgroundColor: theme.card,
+    },
+    receiptText: {
+      flex: 1,
+      fontSize: 13,
+      color: theme.textSecondary,
+    },
+    receiptDismiss: {
+      fontSize: 18,
+      lineHeight: 18,
+      color: theme.textSecondary,
     },
     buttonRow: {
       flexDirection: "row",

@@ -181,10 +181,17 @@ export function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       borderWidth: 1,
       borderColor: theme.status.info,
     },
-    keeperUpdateText: {
+    keeperUpdateTextGroup: {
       flex: 1,
+    },
+    keeperUpdateText: {
       fontSize: 12,
       color: theme.textSecondary,
+    },
+    keeperUpdateDiff: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginTop: 2,
     },
     keeperUpdateButton: {
       paddingVertical: 6,

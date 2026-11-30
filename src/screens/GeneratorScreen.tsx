@@ -12,12 +12,14 @@ import { useAppStore, GeneratorSettings, generatorSettingsToCodes } from "../sta
 import { useTheme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { filterHints } from "../utils/hints";
-import { areSettingsEqual } from "../utils/keeper";
+import { areSettingsCompatible } from "../utils/keeper";
+import { differingFields } from "../utils/keeper-view";
 import { createSiteObj, toString } from "../utils/site-tag";
 
 import { makeStyles } from "./GeneratorScreen.styles";
 
 import type { KeepObj } from "../utils/keeper";
+import type { KeeperFieldKey } from "../utils/keeper-view";
 
 // Master key clear timeout (30 seconds, matching QtQuick)
 const MASTER_KEY_CLEAR_TIMEOUT = 30000;
@@ -26,6 +28,15 @@ interface StatusMessage {
   text: string;
   color: string;
 }
+
+const KEEPER_FIELD_LABELS: Record<KeeperFieldKey, string> = {
+  digits: "generator.requirements.digits",
+  punctuation: "generator.requirements.punctuation",
+  mixedCase: "generator.requirements.mixedCase",
+  special: "generator.restrictions.noSpecial",
+  digitsOnly: "generator.restrictions.digitsOnly",
+  length: "generator.restrictions.size",
+};
 
 function GeneratorScreen(): React.JSX.Element {
   const { t } = useTranslation();
@@ -39,10 +50,6 @@ function GeneratorScreen(): React.JSX.Element {
   const [hashWord, setHashWord] = useState("");
   const [unmaskMasterKey, setUnmaskMasterKey] = useState(false);
 
-  // Hints dropdown state
-  const [filteredHints, setFilteredHints] = useState<KeepObj[]>([]);
-  const [showHints, setShowHints] = useState(false);
-
   const settings = useAppStore((state) => state.settings);
   const savedSettings = useAppStore((state) => state.savedSettings);
   const keeperData = useAppStore((state) => state.keeperData);
@@ -53,6 +60,11 @@ function GeneratorScreen(): React.JSX.Element {
   const updateSavedSettings = useAppStore((state) => state.updateSavedSettings);
 
   const keeperWritable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
+
+  // Hints are derived from (siteTag, keeperData); only their visibility is
+  // state. Keeping the rows in state as well let focus show a stale list.
+  const hints = useMemo(() => filterHints(siteTag, keeperData), [siteTag, keeperData]);
+  const [hintsOpen, setHintsOpen] = useState(false);
 
   const { digits, punctuation, mixedCase, noSpecial, digitsOnly, passwordLength } = settings;
 
@@ -191,11 +203,9 @@ function GeneratorScreen(): React.JSX.Element {
     generateHash,
   ]);
 
-  const updateHints = useCallback(
+  const openHintsFor = useCallback(
     (text: string) => {
-      const hints = filterHints(text, keeperData);
-      setFilteredHints(hints);
-      setShowHints(hints.length > 0);
+      setHintsOpen(filterHints(text, keeperData).length > 0);
     },
     [keeperData],
   );
@@ -244,9 +254,9 @@ function GeneratorScreen(): React.JSX.Element {
         showStatus(t("generator.siteTag.hasSpaces"), theme.status.warning);
       }
       setSiteTag(normalizedText);
-      updateHints(normalizedText);
+      openHintsFor(normalizedText);
     },
-    [showStatus, t, updateHints, theme],
+    [showStatus, t, openHintsFor, theme],
   );
 
   const handleMasterKeyChange = useCallback(
@@ -286,7 +296,7 @@ function GeneratorScreen(): React.JSX.Element {
 
       const tagStr = toString(keepObj);
       setSiteTag(tagStr);
-      setShowHints(false);
+      setHintsOpen(false);
 
       // Apply saved settings if available
       if (keepObj.settings) {
@@ -343,10 +353,19 @@ function GeneratorScreen(): React.JSX.Element {
     savedSettings.passwordLength !== passwordLength;
 
   const currentTag = toString(createSiteObj(siteTag));
-  const storedEntry = keeperData.get(currentTag);
+  // Keeper is keyed by the base tag, so a versioned tag ("bank:2") must look up
+  // the entry stored for its site instead of missing it.
+  const storedEntry = keeperData.get(createSiteObj(siteTag).tag);
   const currentCodes = generatorSettingsToCodes(settings);
-  const storedSettingsDiffer = storedEntry !== undefined && !areSettingsEqual(storedEntry.settings, currentCodes);
+  // The store blocks a write only when the settings are incompatible, so the
+  // prompt has to use the same predicate: a wildcard entry is filled silently
+  // on the next Generate and never needs a decision.
+  const storedSettingsDiffer = storedEntry !== undefined && !areSettingsCompatible(storedEntry.settings, currentCodes);
   const showKeeperUpdate = keeperWritable && hashWord.length > 0 && storedSettingsDiffer;
+  const differingFieldLabels =
+    storedEntry === undefined
+      ? []
+      : differingFields(storedEntry.settings, currentCodes).map((field) => t(KEEPER_FIELD_LABELS[field]));
 
   const handleUpdateSavedSettings = useCallback(async (): Promise<void> => {
     const updated = await updateSavedSettings(currentTag);
@@ -361,8 +380,8 @@ function GeneratorScreen(): React.JSX.Element {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        scrollEnabled={!showHints}
-        pointerEvents={showHints ? "box-none" : "auto"}
+        scrollEnabled={!hintsOpen}
+        pointerEvents={hintsOpen ? "box-none" : "auto"}
         keyboardShouldPersistTaps="always"
       >
         {/* Keeper persistence paused: password generation keeps working */}
@@ -387,13 +406,14 @@ function GeneratorScreen(): React.JSX.Element {
                   value={siteTag}
                   onChangeText={handleSiteTagChange}
                   onFocus={() => {
-                    const hints = filterHints(siteTag, keeperData);
-                    setShowHints(hints.length > 0);
+                    // Rows are already derived from the current tag; focus only
+                    // decides whether they are shown.
+                    openHintsFor(siteTag);
                   }}
                   onBlur={() => {
                     // Delay hiding to allow hint selection
                     blurTimeoutRef.current = setTimeout(() => {
-                      setShowHints(false);
+                      setHintsOpen(false);
                       blurTimeoutRef.current = null;
                     }, 200);
                   }}
@@ -426,9 +446,9 @@ function GeneratorScreen(): React.JSX.Element {
                 </TouchableOpacity>
               </View>
               {/* Hints dropdown - positioned absolutely within container */}
-              {showHints && filteredHints.length > 0 && (
+              {hintsOpen && hints.length > 0 && (
                 <View style={styles.hintsDropdownWrapper}>
-                  <SiteHintsDropdown hints={filteredHints} onSelect={handleHintSelect} currentSiteTag={siteTag} />
+                  <SiteHintsDropdown hints={hints} onSelect={handleHintSelect} currentSiteTag={siteTag} />
                 </View>
               )}
             </View>
@@ -497,7 +517,14 @@ function GeneratorScreen(): React.JSX.Element {
           {/* Saved settings differ from the current ones: explicit update only */}
           {showKeeperUpdate && (
             <View style={styles.keeperUpdateRow} testID="keeper-update-row">
-              <Text style={styles.keeperUpdateText}>{t("generator.keeper.settingsDiffer")}</Text>
+              <View style={styles.keeperUpdateTextGroup}>
+                <Text style={styles.keeperUpdateText}>{t("generator.keeper.settingsDiffer")}</Text>
+                {differingFieldLabels.length > 0 ? (
+                  <Text style={styles.keeperUpdateDiff} testID="keeper-update-diff">
+                    {t("generator.keeper.differingFields", { fields: differingFieldLabels.join(", ") })}
+                  </Text>
+                ) : null}
+              </View>
               <TouchableOpacity
                 style={styles.keeperUpdateButton}
                 onPress={handleUpdateSavedSettings}
