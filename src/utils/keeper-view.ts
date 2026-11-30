@@ -1,7 +1,8 @@
-// keeper-view.ts - Pure derivations for the keeper screen and the Generator prompt.
+// keeper-view.ts - Pure derivations shared by every surface that shows keeper entries.
 //
-// Kept free of React so the rules that decide what a row says are testable
-// without rendering anything.
+// Kept free of React so the rules that decide what a row says are testable without
+// rendering anything - and so the Keeper list and the Generator hint list cannot drift
+// into telling two different stories about one entry.
 
 import { toString } from "./site-tag";
 
@@ -12,46 +13,195 @@ export const KEEPER_FIELD_KEYS = ["digits", "punctuation", "mixedCase", "special
 export type KeeperFieldKey = (typeof KEEPER_FIELD_KEYS)[number];
 
 /**
- * Entries in file order. The exported file is the only order with an external
- * witness (the Qt layout), so rows and hints share it instead of each inventing
- * one; comparing `tag=` keeps prefix tags in the same order as a serialized line.
+ * A stored setting has three states, and silence must never stand for two of them at
+ * once: pinned on, pinned off ("this site must not contain digits"), or open to any
+ * value because the record left the field out.
  */
-export function sortEntries(data: Map<string, KeepObj>): KeepObj[] {
-  return Array.from(data.values()).sort((a, b) => {
-    const aKey = `${toString(a)}=`;
-    const bKey = `${toString(b)}=`;
-    if (aKey < bKey) return -1;
-    if (aKey > bKey) return 1;
+export type SlotState = "on" | "off" | "any";
+
+export interface FieldSlot {
+  field: KeeperFieldKey;
+  state: SlotState;
+  /** Locale-neutral glyph naming this constraint; empty for length until it has one. */
+  symbol: string;
+}
+
+/** Marks a constraint that is explicitly switched off rather than absent. */
+export const DISABLED_PREFIX = "-";
+
+/** Stands for a field the record left open. Locale-neutral so columns never shift. */
+export const ANY_TOKEN = "*";
+
+/** Separates slots in every rendered summary so both surfaces read identically. */
+export const SLOT_SEPARATOR = " \u00b7 ";
+
+/**
+ * Rows above this count get a filter field. Derived once from ~54dp rows against a phone
+ * viewport: below it the whole list fits on a screen or two, above it scrolling stops being
+ * a way to find something.
+ */
+export const KEEPER_FILTER_THRESHOLD = 12;
+
+const SLOT_SYMBOLS: Record<KeeperFieldKey, string> = {
+  digits: "0-9",
+  punctuation: "!@#",
+  mixedCase: "Aa",
+  // Shown as the restriction it controls ("letters only"), so every slot reads the same
+  // way round - active always means constrained.
+  special: "A-Za-z",
+  // Deliberately unlike the digit requirement above: this one forbids everything else.
+  digitsOnly: "123",
+  length: "",
+};
+
+/** Existing translated names for each field, reused so no new vocabulary appears. */
+const FIELD_LABEL_KEYS: Record<KeeperFieldKey, string> = {
+  digits: "generator.requirements.digits",
+  punctuation: "generator.requirements.punctuation",
+  mixedCase: "generator.requirements.mixedCase",
+  special: "generator.restrictions.noSpecial",
+  digitsOnly: "generator.restrictions.digitsOnly",
+  length: "generator.restrictions.size",
+};
+
+function booleanState(value: boolean | null): SlotState {
+  if (value === null) {
+    return "any";
+  }
+  return value ? "on" : "off";
+}
+
+/**
+ * Six slots in fixed order - requirements first, then restrictions, then length - so rows
+ * can be compared vertically instead of read one by one.
+ */
+export function settingsSlots(settings: KeeperSettings): FieldSlot[] {
+  return [
+    { field: "digits", state: booleanState(settings.digits), symbol: SLOT_SYMBOLS.digits },
+    { field: "punctuation", state: booleanState(settings.punctuation), symbol: SLOT_SYMBOLS.punctuation },
+    { field: "mixedCase", state: booleanState(settings.mixedCase), symbol: SLOT_SYMBOLS.mixedCase },
+    {
+      field: "special",
+      state: booleanState(settings.special === null ? null : !settings.special),
+      symbol: SLOT_SYMBOLS.special,
+    },
+    { field: "digitsOnly", state: booleanState(settings.digitsOnly), symbol: SLOT_SYMBOLS.digitsOnly },
+    {
+      field: "length",
+      state: settings.length === null ? "any" : "on",
+      symbol: settings.length === null ? "" : String(settings.length),
+    },
+  ];
+}
+
+/** Length values come from a slider bounded at 4-26, so two characters always suffice. */
+const LENGTH_SLOT_WIDTH = 2;
+
+/**
+ * Column widths computed once from the symbol table rather than per row, so padding is a
+ * constant of the vocabulary and no translation length can shift a column.
+ */
+export const SLOT_WIDTHS: readonly number[] = KEEPER_FIELD_KEYS.map((key) =>
+  key === "length"
+    ? Math.max(LENGTH_SLOT_WIDTH, ANY_TOKEN.length)
+    : Math.max(SLOT_SYMBOLS[key].length + DISABLED_PREFIX.length, ANY_TOKEN.length),
+);
+
+function slotToken(slot: FieldSlot): string {
+  if (slot.state === "any") {
+    return ANY_TOKEN;
+  }
+  if (slot.state === "off") {
+    return `${DISABLED_PREFIX}${slot.symbol}`;
+  }
+  return slot.symbol;
+}
+
+/**
+ * Per-slot strings padded to their column width. Exported so padding correctness can be
+ * asserted at slot level; the joined summary alone would hide a width bug.
+ */
+export function formatSettingsSlots(settings: KeeperSettings): string[] {
+  return settingsSlots(settings).map((slot, index) => slotToken(slot).padEnd(SLOT_WIDTHS[index]));
+}
+
+/**
+ * One summary string per entry, used by both the Keeper list and the Generator hints.
+ *
+ * Every slot is padded to the width of its widest possible state rather than its current
+ * one, so rows line up vertically in a monospace font no matter which fields are pinned.
+ */
+export function formatSettingsSummary(settings: KeeperSettings): string {
+  return formatSettingsSlots(settings).join(SLOT_SEPARATOR).trimEnd();
+}
+
+/**
+ * The same facts as words, for screen readers. A composed label reads as one sentence per
+ * entry; six separately focusable text nodes would make an audit list unusable by touch
+ * exploration alone.
+ */
+export function describeSettings(settings: KeeperSettings, translate: (key: string) => string): string {
+  return settingsSlots(settings)
+    .map((slot) => {
+      const fieldLabel = translate(FIELD_LABEL_KEYS[slot.field]);
+      if (slot.state === "on") {
+        return slot.field === "length" ? `${fieldLabel} ${slot.symbol}` : fieldLabel;
+      }
+      return `${fieldLabel} ${translate(slot.state === "off" ? "keeper.stateOff" : "keeper.stateAny")}`;
+    })
+    .join(", ");
+}
+
+/**
+ * Human order for tags on screen.
+ *
+ * Primary key is the lowercased tag compared as UTF-16 code units, tie-break is the raw tag,
+ * so tags differing only by case resolve deterministically instead of following Map insertion
+ * order. Deliberately not Intl.Collator: Hermes projects platform ICU, whose CLDR version
+ * varies by Android release, and an ordering that changes between devices cannot be pinned by
+ * a test. This comparator behaves identically on every device and in CI.
+ *
+ * What it does not do, stated so nobody assumes otherwise: punctuation still sorts before
+ * digits ("bank.example" before "bank2") and Cyrillic still sorts after Latin.
+ */
+export function createTagComparator(): (a: KeepObj, b: KeepObj) => number {
+  return (a, b) => {
+    const aTag = toString(a);
+    const bTag = toString(b);
+    const aLower = aTag.toLowerCase();
+    const bLower = bTag.toLowerCase();
+    if (aLower !== bLower) {
+      return aLower < bLower ? -1 : 1;
+    }
+    if (aTag !== bTag) {
+      return aTag < bTag ? -1 : 1;
+    }
     return 0;
-  });
+  };
+}
+
+/** Entries in human order; serialization keeps its own byte sort untouched. */
+export function sortEntries(data: Map<string, KeepObj>): KeepObj[] {
+  return Array.from(data.values()).sort(createTagComparator());
 }
 
 /**
- * A stored entry whose every field is null accepts any settings - it came from
- * an import or a Qt-era record with an empty code string. Rendering that as six
- * empty values would claim the entry is broken when it is deliberately open.
+ * Substring filter over what the row actually shows, so typing a versioned tag finds it.
+ * Order is preserved rather than re-ranked - rows must not jump under a finger while typing,
+ * and both surfaces use this one function so they cannot disagree about order.
  */
-export function isWildcardEntry(settings: KeeperSettings): boolean {
-  return KEEPER_FIELD_KEYS.every((key) => settings[key] === null);
-}
-
-/** Locale-neutral setting symbols, matching the ones the hint list uses. */
-export function settingsTokens(settings: KeeperSettings): string[] {
-  const tokens: string[] = [];
-  if (settings.digits === true) tokens.push("0-9");
-  if (settings.punctuation === true) tokens.push("!@#");
-  if (settings.mixedCase === true) tokens.push("Aa");
-  if (settings.special === false) tokens.push("A-Za-z");
-  // Digits-only already implies the digit requirement; listing "0-9" twice reads
-  // like two different constraints.
-  if (settings.digitsOnly === true && settings.digits !== true) tokens.push("0-9");
-  if (settings.length !== null) tokens.push(String(settings.length));
-  return tokens;
+export function filterEntries(query: string, data: Map<string, KeepObj>): KeepObj[] {
+  const sorted = sortEntries(data);
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    return sorted;
+  }
+  return sorted.filter((keepObj) => toString(keepObj).toLowerCase().includes(needle));
 }
 
 /**
- * Fields where the stored entry pins a value that differs from the current
- * generator settings. Null means "any", so it never counts as a difference.
+ * Fields where the stored entry pins a value that differs from the current generator
+ * settings. Null means "any", so it never counts as a difference.
  */
 export function differingFields(stored: KeeperSettings, current: KeeperSettings): KeeperFieldKey[] {
   return KEEPER_FIELD_KEYS.filter((key) => stored[key] !== null && stored[key] !== current[key]);

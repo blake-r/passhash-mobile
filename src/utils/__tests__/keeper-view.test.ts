@@ -1,7 +1,23 @@
-import { parseKeeperText, serializeKeeperData } from "../keeper";
-import { differingFields, isWildcardEntry, settingsTokens, sortEntries } from "../keeper-view";
+import { parseKeeperText } from "../keeper";
+import {
+  ANY_TOKEN,
+  DISABLED_PREFIX,
+  KEEPER_FIELD_KEYS,
+  SLOT_SEPARATOR,
+  SLOT_WIDTHS,
+  createTagComparator,
+  describeSettings,
+  differingFields,
+  filterEntries,
+  formatSettingsSlots,
+  formatSettingsSummary,
+  sortEntries,
+} from "../keeper-view";
+import { toString } from "../site-tag";
 
-const concrete = {
+import type { KeeperSettings } from "../keeper";
+
+const concrete: KeeperSettings = {
   digits: true,
   punctuation: true,
   mixedCase: true,
@@ -10,7 +26,7 @@ const concrete = {
   length: 16,
 };
 
-const wildcard = {
+const wildcard: KeeperSettings = {
   digits: null,
   punctuation: null,
   mixedCase: null,
@@ -19,40 +35,141 @@ const wildcard = {
   length: null,
 };
 
-describe("sortEntries", () => {
-  it("orders tags for humans, including Cyrillic", () => {
-    const data = parseKeeperText("zebra=D8\napple=D8\nкошелек=D8");
-    expect(sortEntries(data).map((keepObj) => keepObj.tag)).toEqual(["apple", "zebra", "кошелек"]);
+describe("formatSettingsSummary", () => {
+  it("renders every slot in fixed order so rows can be compared vertically", () => {
+    expect(formatSettingsSummary(concrete)).toBe("0-9  · !@#  · Aa  · A-Za-z  · -123 · 16");
+    expect(formatSettingsSummary(wildcard)).toBe("*    · *    · *   · *       · *    · *");
+    expect(formatSettingsSummary({ ...wildcard, length: 12 })).toBe("*    · *    · *   · *       · *    · 12");
+    expect(formatSettingsSummary({ ...concrete, digits: false })).toBe("-0-9 · !@#  · Aa  · A-Za-z  · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, digitsOnly: true })).toBe("0-9  · !@#  · Aa  · A-Za-z  · 123  · 16");
+    expect(formatSettingsSummary({ ...concrete, special: true })).toBe("0-9  · !@#  · Aa  · -A-Za-z · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, length: null })).toBe("0-9  · !@#  · Aa  · A-Za-z  · -123 · *");
+    expect(formatSettingsSummary({ ...concrete, punctuation: null })).toBe("0-9  · *    · Aa  · A-Za-z  · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, mixedCase: false })).toBe("0-9  · !@#  · -Aa · A-Za-z  · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, digitsOnly: null })).toBe("0-9  · !@#  · Aa  · A-Za-z  · *    · 16");
+    expect(formatSettingsSummary({ ...concrete, special: null })).toBe("0-9  · !@#  · Aa  · *       · -123 · 16");
+    expect(formatSettingsSummary({ ...concrete, digits: null })).toBe("*    · !@#  · Aa  · A-Za-z  · -123 · 16");
+  });
+});
+
+describe("slots", () => {
+  it("keeps six fixed-width columns for every possible entry", () => {
+    const states = [true, false, null] as const;
+    const lengths = [null, 16] as const;
+    let combinations = 0;
+    for (const digits of states) {
+      for (const punctuation of states) {
+        for (const mixedCase of states) {
+          for (const special of states) {
+            for (const digitsOnly of states) {
+              for (const length of lengths) {
+                combinations += 1;
+                const settings: KeeperSettings = { digits, punctuation, mixedCase, special, digitsOnly, length };
+                const slots = formatSettingsSlots(settings);
+                expect(slots).toHaveLength(KEEPER_FIELD_KEYS.length);
+                slots.forEach((token, index) => {
+                  expect(token.trim().length).toBeGreaterThan(0);
+                  expect(token).toHaveLength(SLOT_WIDTHS[index]);
+                });
+                expect(formatSettingsSummary(settings)).toBe(slots.join(SLOT_SEPARATOR).trimEnd());
+                if (digits === true && digitsOnly === true) {
+                  expect(slots[0].trim()).not.toBe(slots[4].trim());
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(486);
   });
 
-  it("matches the order an exported file uses", () => {
-    const data = parseKeeperText("bank2=D8\nbank.example=D8\nZebra=D8");
-    const rows = sortEntries(data).map((keepObj) => keepObj.tag);
-    const fileOrder = serializeKeeperData(data)
-      .split("\n")
-      .map((line) => line.split("=")[0]);
-    expect(rows).toEqual(fileOrder);
+  it("exports the vocabulary constants the renderer depends on", () => {
+    expect(ANY_TOKEN).toBe("*");
+    expect(DISABLED_PREFIX).toBe("-");
+    expect(SLOT_SEPARATOR).toContain("\u00b7");
+    expect(SLOT_WIDTHS[3]).toBe(7);
+    expect(SLOT_WIDTHS[5]).toBe(2);
+  });
+});
+
+const FIELD_NAMES: Record<string, string> = {
+  "generator.requirements.digits": "Digits",
+  "generator.requirements.punctuation": "Punctuation",
+  "generator.requirements.mixedCase": "Mixed case",
+  "generator.restrictions.noSpecial": "No special",
+  "generator.restrictions.digitsOnly": "Digits only",
+  "generator.restrictions.size": "Size",
+  "keeper.stateOff": "off",
+  "keeper.stateAny": "any value",
+};
+
+const fakeTranslate = (key: string): string => FIELD_NAMES[key] ?? key;
+
+describe("describeSettings", () => {
+  it("names every field and its state in words", () => {
+    expect(describeSettings(concrete, fakeTranslate)).toBe(
+      "Digits, Punctuation, Mixed case, No special, Digits only off, Size 16",
+    );
+    expect(describeSettings(wildcard, fakeTranslate)).toBe(
+      "Digits any value, Punctuation any value, Mixed case any value, No special any value, Digits only any value, Size any value",
+    );
+    expect(describeSettings({ ...concrete, digits: false }, fakeTranslate)).toBe(
+      "Digits off, Punctuation, Mixed case, No special, Digits only off, Size 16",
+    );
+  });
+});
+
+describe("sortEntries", () => {
+  it("orders case-insensitively and breaks case-only ties deterministically", () => {
+    const data = parseKeeperText("Zebra=D8\napple=D8\nBank=D8\nbank=D8\nкошелек=D8");
+    const first = sortEntries(data).map((keepObj) => toString(keepObj));
+    const second = sortEntries(data).map((keepObj) => toString(keepObj));
+    expect(first).toEqual(["apple", "Bank", "bank", "Zebra", "кошелек"]);
+    expect(second).toEqual(first);
   });
 
   it("keeps a versioned tag visible as its own row", () => {
+    const data = parseKeeperText("bank:2=D8");
+    expect(sortEntries(data).map((keepObj) => toString(keepObj))).toEqual(["bank:2"]);
+  });
+
+  it("is a total order on distinct tags", () => {
+    const compare = createTagComparator();
+    const data = parseKeeperText("b=D8\na=D8\nc=D8");
+    const entries = Array.from(data.values());
+    entries.forEach((left) => {
+      entries.forEach((right) => {
+        if (toString(left) === toString(right)) {
+          expect(compare(left, right)).toBe(0);
+        } else {
+          expect(Math.sign(compare(left, right))).toBe(-Math.sign(compare(right, left)));
+        }
+      });
+    });
+  });
+});
+
+describe("filterEntries", () => {
+  it("lists every entry in comparator order when nothing is typed", () => {
+    const data = parseKeeperText("zebra=D8\napple=D8");
+    expect(filterEntries("", data).map((keepObj) => toString(keepObj))).toEqual(["apple", "zebra"]);
+  });
+
+  it("finds a versioned entry by what the row shows and by its base tag", () => {
+    const data = parseKeeperText("bank:2=D8\ngithub.com=D8");
+    expect(filterEntries("bank:2", data).map((keepObj) => toString(keepObj))).toEqual(["bank:2"]);
+    expect(filterEntries("bank", data).map((keepObj) => toString(keepObj))).toEqual(["bank:2"]);
+  });
+
+  it("preserves order instead of re-ranking matches", () => {
+    const data = parseKeeperText("zebra=D8\napple=D8\nbanana=D8");
+    expect(filterEntries("a", data).map((keepObj) => toString(keepObj))).toEqual(["apple", "banana", "zebra"]);
+  });
+
+  it("returns nothing when no tag matches", () => {
     const data = parseKeeperText("bank=D8");
-    expect(sortEntries(data).map((keepObj) => keepObj.tag)).toEqual(["bank"]);
-  });
-});
-
-describe("isWildcardEntry", () => {
-  it("treats an all-null entry as open rather than broken", () => {
-    expect(isWildcardEntry(wildcard)).toBe(true);
-    expect(isWildcardEntry(concrete)).toBe(false);
-    expect(isWildcardEntry({ ...concrete, length: null })).toBe(false);
-  });
-});
-
-describe("settingsTokens", () => {
-  it("renders only the settings that are pinned", () => {
-    expect(settingsTokens(concrete)).toEqual(["0-9", "!@#", "Aa", "A-Za-z", "16"]);
-    expect(settingsTokens({ ...wildcard, length: 12 })).toEqual(["12"]);
-    expect(settingsTokens(wildcard)).toEqual([]);
+    expect(filterEntries("nowhere", data)).toEqual([]);
   });
 });
 

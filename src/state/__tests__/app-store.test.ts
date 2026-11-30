@@ -38,7 +38,6 @@ function entry(settings: KeeperSettings): KeepObj {
     tag: "google",
     ver: NaN,
     settings,
-    path: ["google"],
   };
 }
 

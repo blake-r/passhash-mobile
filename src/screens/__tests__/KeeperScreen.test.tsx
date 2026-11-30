@@ -5,6 +5,7 @@ import KeeperScreen from "../KeeperScreen";
 
 import type { KeepObj } from "../../utils/keeper";
 
+jest.mock("@react-navigation/native", (): unknown => ({ useFocusEffect: (): void => undefined }));
 jest.mock("@expo/vector-icons", (): { Ionicons: () => null } => ({ Ionicons: () => null }));
 jest.mock("expo-clipboard", (): unknown => ({
   getStringAsync: jest.fn(async () => ""),
@@ -29,7 +30,6 @@ function entry(tag: string, length: number | null): KeepObj {
   return {
     tag,
     ver: NaN,
-    path: tag.split("."),
     settings:
       length === null
         ? wildcardSettings
@@ -97,7 +97,10 @@ describe("KeeperScreen", () => {
 
     expect(hostNodes(renderer, "keeper-entry-row")).toHaveLength(2);
     const labels = hostNodes(renderer, "keeper-entry-row").map((row) => row.props.accessibilityLabel as string);
-    expect(labels).toEqual(["bank.example, 0-9 · Aa · A-Za-z · 16", "github.com, any settings"]);
+    expect(labels).toEqual([
+      "bank.example, Digits, Punctuation off, Mixed case, No special, Digits only off, Size 16",
+      "github.com, Digits any value, Punctuation any value, Mixed case any value, No special any value, Digits only any value, Size any value",
+    ]);
   });
 
   it("shows the empty state instead of rows when nothing is kept", () => {

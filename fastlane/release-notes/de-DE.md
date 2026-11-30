@@ -15,3 +15,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Der Keeper zeigt gespeicherte Seiten jetzt als lesbare Liste statt als rohen verschlüsselten Text.
 - Die Tag-Vorschläge zeigen alle gespeicherten Seiten statt nur fünf Einträge.
 - Das Erzeugen für einen erhöhten Tag (+1) überschreibt nicht mehr die gespeicherten Einstellungen dieser Seite.
+- Jede gespeicherte Seite zeigt ihre festgelegten Einstellungen als feste Symbolreihe, mit kurzer Legende und Filter für lange Listen.
