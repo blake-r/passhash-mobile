@@ -15,3 +15,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Keeper now shows your saved sites as a readable list instead of raw encrypted text.
 - Site tag hints list every saved site instead of stopping after five.
 - Generating for a versioned tag (+1) no longer overwrites the saved settings of that site.
+- Every saved site now shows its pinned settings as a fixed row of symbols, with a short legend and a filter for long lists.
