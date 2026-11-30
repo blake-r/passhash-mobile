@@ -1,6 +1,15 @@
 // i18n.ts - Internationalization configuration
 // Based on i18next for React Native
 
+// Hermes ships no Intl.PluralRules, so i18next silently falls back to a rule set
+// with only "one" and "other": Russian counts 2-4 would print the many form.
+// polyfill-force rather than the auto entry because platform CLDR data varies by
+// OS version, which is exactly the variance this dependency exists to remove.
+import "@formatjs/intl-pluralrules/polyfill-force";
+import "@formatjs/intl-pluralrules/locale-data/en";
+import "@formatjs/intl-pluralrules/locale-data/de";
+import "@formatjs/intl-pluralrules/locale-data/ru";
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";

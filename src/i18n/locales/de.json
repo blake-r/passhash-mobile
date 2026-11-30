@@ -74,24 +74,29 @@
     "importFailed": "Import fehlgeschlagen",
     "importConfirmation": {
       "title": "Import bestätigen",
-      "message": "Import ersetzt die aktuellen Verwalter-Daten durch den aktuellen Zwischenablage-Inhalt.\nSind Sie sicher, dass Sie importieren möchten?",
+      "message": "Import ersetzt die aktuellen Verwalter-Daten.\nAktuelle Einträge: {{current}}\nEinträge in der Datei: {{incoming}} ({{fileName}})",
       "cancel": "Abbrechen",
       "ok": "OK",
       "unchanged": "Verwalter-Daten bleiben unverändert"
     },
     "emptyClipboard": "Zwischenablage ist leer",
     "invalidClipboard": "Zwischenablage enthält keine Keeper-Daten",
-    "emptyState": "Drücken Sie 'Exportieren', um Daten zu speichern, oder 'Importieren', um Daten zu laden",
-    "entryCount": "Einträge: {{count}}",
+    "emptyState": "Es ist noch nichts gespeichert. Einträge entstehen, wenn Sie ein Passwort für eine Seite erzeugen; importieren Sie eine Sicherungsdatei, um sie wiederherzustellen.",
+    "entryCount_one": "{{count}} Eintrag gespeichert",
+    "entryCount_other": "{{count}} Einträge gespeichert",
+    "entriesUnavailable": "Einträge nicht verfügbar, solange der Verwalter nicht geöffnet werden kann",
     "exportFile": "Datei exportieren",
     "importFile": "Datei importieren",
     "copyToClipboard": "Kopieren",
     "pasteFromClipboard": "Einfügen",
-    "exportFileSuccess": "Exportierte Einträge: {{count}}",
+    "exportReceipt_one": "Sicherung bereit · {{fileName}} · {{count}} Eintrag · wählen Sie den Speicherort",
+    "exportReceipt_other": "Sicherung bereit · {{fileName}} · {{count}} Einträge · wählen Sie den Speicherort",
     "exportFileFailed": "Sicherungsdatei konnte nicht erstellt werden",
     "exportFileUnavailable": "Dateifreigabe ist auf diesem Gerät nicht verfügbar",
     "importFileUnavailable": "Dateiimport ist auf diesem Gerät nicht verfügbar",
     "nothingToExport": "Es gibt noch nichts zu exportieren",
+    "dataLabel": "Verwalter-Daten",
+    "dataHintReadOnly": "Schreibgeschützte Verwalter-Daten. Markieren Sie den Text, um ihn zu kopieren.",
     "status": {
       "keyUnavailable": {
         "title": "Verwalter ist vorübergehend nicht lesbar",
@@ -107,26 +112,28 @@
     "discard": {
       "action": "Unlesbare Daten verwerfen",
       "confirmTitle": "Verwalter-Daten verwerfen?",
-      "confirmMessage": "Dies entfernt alle Verwalter-Einträge ({{count}}) von diesem Gerät. Eine Kopie bleibt bis zur nächsten destruktiven Aktion zum Rückgängigmachen erhalten.",
+      "confirmMessage": "Entfernte Einträge auf diesem Gerät: {{count}}. Eine Kopie bleibt bis zur nächsten destruktiven Aktion zum Rückgängigmachen erhalten.",
       "confirmOk": "Verwerfen",
       "done": "Verwalter-Daten verworfen",
       "failed": "Verwalter-Daten konnten nicht verworfen werden"
     },
     "recoverLegacy": {
-      "action": "{{count}} Einträge aus alten Einstellungen wiederherstellen",
+      "action_one": "{{count}} Eintrag aus alten Einstellungen wiederherstellen",
+      "action_other": "{{count}} Einträge aus alten Einstellungen wiederherstellen",
       "done": "Wiederhergestellte Einträge: {{count}}",
       "failed": "Alte Einstellungen konnten nicht wiederhergestellt werden"
     },
     "mergeLegacy": {
-      "title": "Alte Einstellungen enthalten {{count}} Einträge, die im Verwalter fehlen",
+      "title_one": "Alte Einstellungen enthalten {{count}} Eintrag, der im Verwalter fehlt",
+      "title_other": "Alte Einstellungen enthalten {{count}} Einträge, die im Verwalter fehlen",
       "message": "Diese Einträge existieren nur in der alten Klartext-Einstellungsdatei. Führen Sie sie mit dem Verwalter zusammen oder behalten Sie den Verwalter und löschen Sie die alte Datei.",
       "keepOnly": "Nur Verwalter behalten",
       "kept": "Alte Einstellungsdatei gelöscht"
     },
     "quarantine": {
       "title": "Frühere Verwalter-Daten verfügbar",
-      "message": "Vor destruktiven Aktionen gespeicherte Stände: {{count}}",
-      "action": "Frühere Daten wiederherstellen",
+      "message": "Vor destruktiven Aktionen gespeicherte Stände: {{count}}. Nur der neueste kann wiederhergestellt werden.",
+      "action": "Neuesten wiederherstellen",
       "done": "Frühere Verwalter-Daten wiederhergestellt",
       "failed": "Frühere Verwalter-Daten konnten nicht wiederhergestellt werden"
     }

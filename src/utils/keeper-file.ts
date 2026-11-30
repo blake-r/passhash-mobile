@@ -19,17 +19,28 @@ function exportFileName(): string {
 }
 
 /**
- * Writes keeper text to a file in the cache directory and opens the system share
- * sheet. Returns false when sharing is unavailable (web, or no share targets).
+ * Outcome of a file export.
+ *
+ * `shared` means the file was written and the system share sheet was opened -
+ * it says nothing about whether the user actually saved it, because
+ * `Sharing.shareAsync` resolves to void and no platform API reports delivery.
  */
-export async function exportKeeperToFile(text: string): Promise<boolean> {
+export type KeeperExportResult = { status: "shared"; fileName: string } | { status: "unavailable" };
+
+/**
+ * Writes keeper text to a file in the cache directory and opens the system share
+ * sheet. Returns `unavailable` when sharing is not possible (web, or no share
+ * targets).
+ */
+export async function exportKeeperToFile(text: string): Promise<KeeperExportResult> {
   if (!isFileTransferAvailable()) {
-    return false;
+    return { status: "unavailable" };
   }
   const { File, Paths } = await import("expo-file-system");
   const Sharing = await import("expo-sharing");
 
-  const file = new File(Paths.cache, exportFileName());
+  const fileName = exportFileName();
+  const file = new File(Paths.cache, fileName);
   if (file.exists) {
     file.delete();
   }
@@ -37,18 +48,18 @@ export async function exportKeeperToFile(text: string): Promise<boolean> {
   file.write(text);
 
   if (!(await Sharing.isAvailableAsync())) {
-    return false;
+    return { status: "unavailable" };
   }
   await Sharing.shareAsync(file.uri, {
     mimeType: "text/plain",
     dialogTitle: "Password Hasher keeper backup",
     UTI: "public.plain-text",
   });
-  return true;
+  return { status: "shared", fileName };
 }
 
-/** Opens the system file picker and returns the picked file's text. */
-export async function pickKeeperFileText(): Promise<string | null> {
+/** Opens the system file picker and returns the picked file's text and name. */
+export async function pickKeeperFileText(): Promise<{ text: string; fileName: string } | null> {
   if (!isFileTransferAvailable()) {
     return null;
   }
@@ -58,5 +69,7 @@ export async function pickKeeperFileText(): Promise<string | null> {
   if (!file) {
     return null;
   }
-  return await file.text();
+  // The picker resolves to the base file type, which has no `name` getter.
+  const fileName = decodeURIComponent(file.uri.split("/").pop() ?? "keeper.txt");
+  return { text: await file.text(), fileName };
 }

@@ -7,11 +7,14 @@ import { TouchableOpacity, Text, StyleSheet, ViewStyle, TextStyle } from "react-
 
 import { useTheme } from "../theme";
 
+export type ButtonVariant = "primary" | "secondary" | "destructive";
+
 export interface ButtonProps {
   onPress: () => void;
   title: string;
   disabled?: boolean;
   small?: boolean;
+  variant?: ButtonVariant;
   style?: ViewStyle;
   textStyle?: TextStyle;
   testID?: string;
@@ -22,6 +25,7 @@ function Button({
   title,
   disabled = false,
   small = false,
+  variant = "primary",
   style,
   textStyle,
   testID,
@@ -46,6 +50,10 @@ function Button({
         buttonDisabled: {
           backgroundColor: theme.accentDisabled,
         },
+        outlined: {
+          borderWidth: 1,
+          backgroundColor: "transparent",
+        },
         gradient: {
           ...StyleSheet.absoluteFillObject,
           justifyContent: "center",
@@ -62,9 +70,17 @@ function Button({
     [theme],
   );
 
+  const outlinedColor = variant === "destructive" ? theme.status.error : theme.textSecondary;
+
   return (
     <TouchableOpacity
-      style={[styles.button, small && styles.smallButton, disabled && styles.buttonDisabled, style]}
+      style={[
+        styles.button,
+        small && styles.smallButton,
+        variant !== "primary" && [styles.outlined, { borderColor: outlinedColor }],
+        disabled && styles.buttonDisabled,
+        style,
+      ]}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -73,7 +89,7 @@ function Button({
       accessible={true}
       testID={testID}
     >
-      {!disabled && (
+      {!disabled && variant === "primary" && (
         <LinearGradient
           colors={theme.accentGradient}
           start={{ x: 0, y: 0 }}
@@ -81,7 +97,16 @@ function Button({
           style={styles.gradient}
         />
       )}
-      <Text style={[styles.buttonText, disabled && styles.buttonTextDisabled, textStyle]}>{t(title)}</Text>
+      <Text
+        style={[
+          styles.buttonText,
+          variant !== "primary" && { color: outlinedColor },
+          disabled && styles.buttonTextDisabled,
+          textStyle,
+        ]}
+      >
+        {t(title)}
+      </Text>
     </TouchableOpacity>
   );
 }
