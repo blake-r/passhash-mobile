@@ -98,8 +98,8 @@ describe("KeeperScreen", () => {
     expect(hostNodes(renderer, "keeper-entry-row")).toHaveLength(2);
     const labels = hostNodes(renderer, "keeper-entry-row").map((row) => row.props.accessibilityLabel as string);
     expect(labels).toEqual([
-      "bank.example, Digits, Punctuation off, Mixed case, No special, Digits only off, Size 16",
-      "github.com, Digits any value, Punctuation any value, Mixed case any value, No special any value, Digits only any value, Size any value",
+      "bank.example, Digits, No punctuation, Mixed case, No special, Other characters allowed, Size 16",
+      "github.com, all settings open",
     ]);
   });
 

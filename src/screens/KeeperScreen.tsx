@@ -358,7 +358,7 @@ function KeeperScreen(): React.JSX.Element {
           value={filterQuery}
           onChangeText={setFilterQuery}
           placeholder={t("keeper.filterPlaceholder")}
-          placeholderTextColor={theme.textMuted}
+          placeholderTextColor={theme.textSecondary}
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel={t("keeper.filterPlaceholder")}
