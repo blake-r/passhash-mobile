@@ -54,14 +54,21 @@ const SLOT_SYMBOLS: Record<KeeperFieldKey, string> = {
   length: "",
 };
 
-/** Existing translated names for each field, reused so no new vocabulary appears. */
-const FIELD_LABEL_KEYS: Record<KeeperFieldKey, string> = {
-  digits: "generator.requirements.digits",
-  punctuation: "generator.requirements.punctuation",
-  mixedCase: "generator.requirements.mixedCase",
-  special: "generator.restrictions.noSpecial",
-  digitsOnly: "generator.restrictions.digitsOnly",
-  length: "generator.restrictions.size",
+/**
+ * Names for each field in the polarity the constraint is actually in.
+ *
+ * Two of these fields are labelled by what they forbid ("No special", "Digits only"), so
+ * appending a state word produced double negatives - "No special off" for an entry that
+ * simply allows special characters. Each field therefore carries its own opposite wording,
+ * and a switched-off constraint is stated positively instead of negated twice.
+ */
+const FIELD_LABEL_KEYS: Record<KeeperFieldKey, { on: string; off?: string }> = {
+  digits: { on: "generator.requirements.digits", off: "keeper.fieldNoDigits" },
+  punctuation: { on: "generator.requirements.punctuation", off: "keeper.fieldNoPunctuation" },
+  mixedCase: { on: "generator.requirements.mixedCase", off: "keeper.fieldSingleCase" },
+  special: { on: "generator.restrictions.noSpecial", off: "keeper.fieldSpecialAllowed" },
+  digitsOnly: { on: "generator.restrictions.digitsOnly", off: "keeper.fieldOtherCharsAllowed" },
+  length: { on: "generator.restrictions.size" },
 };
 
 function booleanState(value: boolean | null): SlotState {
@@ -139,17 +146,30 @@ export function formatSettingsSummary(settings: KeeperSettings): string {
  * The same facts as words, for screen readers. A composed label reads as one sentence per
  * entry; six separately focusable text nodes would make an audit list unusable by touch
  * exploration alone.
+ *
+ * Open fields are counted rather than named: naming them would either repeat the negative
+ * wording ("No special any value") or invent a neutral name for every field, and what a
+ * listener needs to know is that the rest of the entry is not pinned.
  */
 export function describeSettings(settings: KeeperSettings, translate: (key: string) => string): string {
-  return settingsSlots(settings)
+  const slots = settingsSlots(settings);
+  const pinned = slots
+    .filter((slot) => slot.state !== "any")
     .map((slot) => {
-      const fieldLabel = translate(FIELD_LABEL_KEYS[slot.field]);
+      const labels = FIELD_LABEL_KEYS[slot.field];
       if (slot.state === "on") {
-        return slot.field === "length" ? `${fieldLabel} ${slot.symbol}` : fieldLabel;
+        return slot.field === "length" ? `${translate(labels.on)} ${slot.symbol}` : translate(labels.on);
       }
-      return `${fieldLabel} ${translate(slot.state === "off" ? "keeper.stateOff" : "keeper.stateAny")}`;
-    })
-    .join(", ");
+      return translate(labels.off ?? labels.on);
+    });
+
+  if (pinned.length === 0) {
+    return translate("keeper.allOpen");
+  }
+  if (pinned.length < slots.length) {
+    pinned.push(translate("keeper.someOpen"));
+  }
+  return pinned.join(", ");
 }
 
 /**

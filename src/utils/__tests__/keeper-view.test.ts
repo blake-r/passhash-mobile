@@ -100,22 +100,37 @@ const FIELD_NAMES: Record<string, string> = {
   "generator.restrictions.noSpecial": "No special",
   "generator.restrictions.digitsOnly": "Digits only",
   "generator.restrictions.size": "Size",
-  "keeper.stateOff": "off",
-  "keeper.stateAny": "any value",
+  "keeper.fieldNoDigits": "No digits",
+  "keeper.fieldNoPunctuation": "No punctuation",
+  "keeper.fieldSingleCase": "Single case",
+  "keeper.fieldSpecialAllowed": "Special characters allowed",
+  "keeper.fieldOtherCharsAllowed": "Other characters allowed",
+  "keeper.allOpen": "all settings open",
+  "keeper.someOpen": "other settings open",
 };
 
 const fakeTranslate = (key: string): string => FIELD_NAMES[key] ?? key;
 
 describe("describeSettings", () => {
-  it("names every field and its state in words", () => {
+  it("states each constraint in its own polarity instead of negating a negative", () => {
     expect(describeSettings(concrete, fakeTranslate)).toBe(
-      "Digits, Punctuation, Mixed case, No special, Digits only off, Size 16",
-    );
-    expect(describeSettings(wildcard, fakeTranslate)).toBe(
-      "Digits any value, Punctuation any value, Mixed case any value, No special any value, Digits only any value, Size any value",
+      "Digits, Punctuation, Mixed case, No special, Other characters allowed, Size 16",
     );
     expect(describeSettings({ ...concrete, digits: false }, fakeTranslate)).toBe(
-      "Digits off, Punctuation, Mixed case, No special, Digits only off, Size 16",
+      "No digits, Punctuation, Mixed case, No special, Other characters allowed, Size 16",
+    );
+    expect(describeSettings({ ...concrete, special: true }, fakeTranslate)).toBe(
+      "Digits, Punctuation, Mixed case, Special characters allowed, Other characters allowed, Size 16",
+    );
+    expect(describeSettings({ ...concrete, mixedCase: false }, fakeTranslate)).toBe(
+      "Digits, Punctuation, Single case, No special, Other characters allowed, Size 16",
+    );
+  });
+
+  it("counts open fields instead of naming them", () => {
+    expect(describeSettings(wildcard, fakeTranslate)).toBe("all settings open");
+    expect(describeSettings({ ...concrete, punctuation: null }, fakeTranslate)).toBe(
+      "Digits, Mixed case, No special, Other characters allowed, Size 16, other settings open",
     );
   });
 });
