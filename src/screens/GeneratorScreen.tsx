@@ -50,10 +50,6 @@ function GeneratorScreen(): React.JSX.Element {
   const [hashWord, setHashWord] = useState("");
   const [unmaskMasterKey, setUnmaskMasterKey] = useState(false);
 
-  // Hints dropdown state
-  const [filteredHints, setFilteredHints] = useState<KeepObj[]>([]);
-  const [showHints, setShowHints] = useState(false);
-
   const settings = useAppStore((state) => state.settings);
   const savedSettings = useAppStore((state) => state.savedSettings);
   const keeperData = useAppStore((state) => state.keeperData);
@@ -64,6 +60,11 @@ function GeneratorScreen(): React.JSX.Element {
   const updateSavedSettings = useAppStore((state) => state.updateSavedSettings);
 
   const keeperWritable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
+
+  // Hints are derived from (siteTag, keeperData); only their visibility is
+  // state. Keeping the rows in state as well let focus show a stale list.
+  const hints = useMemo(() => filterHints(siteTag, keeperData), [siteTag, keeperData]);
+  const [hintsOpen, setHintsOpen] = useState(false);
 
   const { digits, punctuation, mixedCase, noSpecial, digitsOnly, passwordLength } = settings;
 
@@ -202,11 +203,9 @@ function GeneratorScreen(): React.JSX.Element {
     generateHash,
   ]);
 
-  const updateHints = useCallback(
+  const openHintsFor = useCallback(
     (text: string) => {
-      const hints = filterHints(text, keeperData);
-      setFilteredHints(hints);
-      setShowHints(hints.length > 0);
+      setHintsOpen(filterHints(text, keeperData).length > 0);
     },
     [keeperData],
   );
@@ -255,9 +254,9 @@ function GeneratorScreen(): React.JSX.Element {
         showStatus(t("generator.siteTag.hasSpaces"), theme.status.warning);
       }
       setSiteTag(normalizedText);
-      updateHints(normalizedText);
+      openHintsFor(normalizedText);
     },
-    [showStatus, t, updateHints, theme],
+    [showStatus, t, openHintsFor, theme],
   );
 
   const handleMasterKeyChange = useCallback(
@@ -297,7 +296,7 @@ function GeneratorScreen(): React.JSX.Element {
 
       const tagStr = toString(keepObj);
       setSiteTag(tagStr);
-      setShowHints(false);
+      setHintsOpen(false);
 
       // Apply saved settings if available
       if (keepObj.settings) {
@@ -381,8 +380,8 @@ function GeneratorScreen(): React.JSX.Element {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        scrollEnabled={!showHints}
-        pointerEvents={showHints ? "box-none" : "auto"}
+        scrollEnabled={!hintsOpen}
+        pointerEvents={hintsOpen ? "box-none" : "auto"}
         keyboardShouldPersistTaps="always"
       >
         {/* Keeper persistence paused: password generation keeps working */}
@@ -407,14 +406,14 @@ function GeneratorScreen(): React.JSX.Element {
                   value={siteTag}
                   onChangeText={handleSiteTagChange}
                   onFocus={() => {
-                    // Refresh the rows as well as their visibility: focusing with
-                    // an empty tag has to list every kept tag immediately.
-                    updateHints(siteTag);
+                    // Rows are already derived from the current tag; focus only
+                    // decides whether they are shown.
+                    openHintsFor(siteTag);
                   }}
                   onBlur={() => {
                     // Delay hiding to allow hint selection
                     blurTimeoutRef.current = setTimeout(() => {
-                      setShowHints(false);
+                      setHintsOpen(false);
                       blurTimeoutRef.current = null;
                     }, 200);
                   }}
@@ -447,9 +446,9 @@ function GeneratorScreen(): React.JSX.Element {
                 </TouchableOpacity>
               </View>
               {/* Hints dropdown - positioned absolutely within container */}
-              {showHints && filteredHints.length > 0 && (
+              {hintsOpen && hints.length > 0 && (
                 <View style={styles.hintsDropdownWrapper}>
-                  <SiteHintsDropdown hints={filteredHints} onSelect={handleHintSelect} currentSiteTag={siteTag} />
+                  <SiteHintsDropdown hints={hints} onSelect={handleHintSelect} currentSiteTag={siteTag} />
                 </View>
               )}
             </View>

@@ -13,5 +13,5 @@ Keep lines short and written for users — no file names or internal refactors.
 - Der Keeper meldet jetzt, wenn gespeicherte Einstellungen nicht geöffnet werden können, und kann sie aus der Einstellungsdatei der Vorgängerversion wiederherstellen.
 - Keeper lässt sich in eine Datei sichern und wieder importieren; die Zwischenablage dient nur dem schnellen Teilen.
 - Der Keeper zeigt gespeicherte Seiten jetzt als lesbare Liste statt als rohen verschlüsselten Text.
-- Die Tag-Vorschläge zeigen alle gespeicherten Seiten und lassen sich scrollen, statt nach fünf Einträgen zu enden.
+- Die Tag-Vorschläge zeigen alle gespeicherten Seiten statt nur fünf Einträge.
 - Das Erzeugen für einen erhöhten Tag (+1) überschreibt nicht mehr die gespeicherten Einstellungen dieser Seite.

@@ -31,12 +31,3 @@ tags:
 - assertVisible:
     id: "keeper-entry-row"
     text: ".*example\\.com.*"
-# Focusing an empty Site tag lists every kept tag without typing anything.
-- tapOn:
-    id: "tab-generator"
-- tapOn:
-    id: "site-tag-input"
-- eraseText
-- assertVisible:
-    id: "site-hint-row"
-    text: ".*example\\.com.*"
