@@ -11,9 +11,19 @@ export const KEEPER_FIELD_KEYS = ["digits", "punctuation", "mixedCase", "special
 
 export type KeeperFieldKey = (typeof KEEPER_FIELD_KEYS)[number];
 
-/** Entries in human order for a list; serialization keeps its own byte order. */
+/**
+ * Entries in file order. The exported file is the only order with an external
+ * witness (the Qt layout), so rows and hints share it instead of each inventing
+ * one; comparing `tag=` keeps prefix tags in the same order as a serialized line.
+ */
 export function sortEntries(data: Map<string, KeepObj>): KeepObj[] {
-  return Array.from(data.values()).sort((a, b) => toString(a).localeCompare(toString(b)));
+  return Array.from(data.values()).sort((a, b) => {
+    const aKey = `${toString(a)}=`;
+    const bKey = `${toString(b)}=`;
+    if (aKey < bKey) return -1;
+    if (aKey > bKey) return 1;
+    return 0;
+  });
 }
 
 /**
@@ -32,7 +42,9 @@ export function settingsTokens(settings: KeeperSettings): string[] {
   if (settings.punctuation === true) tokens.push("!@#");
   if (settings.mixedCase === true) tokens.push("Aa");
   if (settings.special === false) tokens.push("A-Za-z");
-  if (settings.digitsOnly === true) tokens.push("0-9");
+  // Digits-only already implies the digit requirement; listing "0-9" twice reads
+  // like two different constraints.
+  if (settings.digitsOnly === true && settings.digits !== true) tokens.push("0-9");
   if (settings.length !== null) tokens.push(String(settings.length));
   return tokens;
 }

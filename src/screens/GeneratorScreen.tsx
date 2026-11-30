@@ -407,8 +407,9 @@ function GeneratorScreen(): React.JSX.Element {
                   value={siteTag}
                   onChangeText={handleSiteTagChange}
                   onFocus={() => {
-                    const hints = filterHints(siteTag, keeperData);
-                    setShowHints(hints.length > 0);
+                    // Refresh the rows as well as their visibility: focusing with
+                    // an empty tag has to list every kept tag immediately.
+                    updateHints(siteTag);
                   }}
                   onBlur={() => {
                     // Delay hiding to allow hint selection
