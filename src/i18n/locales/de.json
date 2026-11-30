@@ -54,7 +54,8 @@
     },
     "hints": {
       "title": "Site-Tag-Hinweise",
-      "placeholder": "Site-Tag eingeben, um Hinweise zu erhalten..."
+      "placeholder": "Site-Tag eingeben, um Hinweise zu erhalten...",
+      "select": "Site-Tag auswählen: {{tag}}"
     },
     "keeper": {
       "paused": "Der Verwalter ist derzeit nicht beschreibbar, daher wird dieses Passwort nicht gespeichert. Details finden Sie auf der Registerkarte Verwalter.",
@@ -138,7 +139,13 @@
       "done": "Frühere Verwalter-Daten wiederhergestellt",
       "failed": "Frühere Verwalter-Daten konnten nicht wiederhergestellt werden"
     },
-    "wildcard": "beliebige Einstellungen",
+    "stateOff": "aus",
+    "stateAny": "beliebig",
+    "legendToggle": "Was bedeuten diese Symbole?",
+    "legendSymbols": "0-9 Ziffern · !@# Sonderzeichen · Aa Groß- und Kleinschreibung · A-Za-z keine Sonderzeichen · 123 nur Ziffern · Zahl Länge · * beliebiger Wert · - ausgeschaltet",
+    "openFieldsNote": "Offen gelassene Felder werden beim nächsten Erzeugen für diese Seite aus Ihren aktuellen Einstellungen gefüllt.",
+    "filterPlaceholder": "Tags filtern",
+    "filteredCount": "{{matched}} / {{total}} angezeigt",
     "showRawData": "Rohdaten anzeigen",
     "hideRawData": "Rohdaten ausblenden"
   },

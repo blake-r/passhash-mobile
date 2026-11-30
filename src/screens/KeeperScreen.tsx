@@ -1,6 +1,7 @@
 // KeeperScreen.tsx - Keeper data management screen
 // Based on QtQuick KeeperPage.qml from the original project
 
+import { useFocusEffect } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +13,7 @@ import { useTheme, Theme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { isValidKeeperText, parseKeeperText, serializeKeeperData } from "../utils/keeper";
 import { exportKeeperToFile, isFileTransferAvailable, pickKeeperFileText } from "../utils/keeper-file";
-import { isWildcardEntry, settingsTokens, sortEntries } from "../utils/keeper-view";
+import { KEEPER_FILTER_THRESHOLD, describeSettings, filterEntries, formatSettingsSummary } from "../utils/keeper-view";
 import { toString } from "../utils/site-tag";
 
 interface StatusMessageState {
@@ -85,15 +86,25 @@ function KeeperScreen(): React.JSX.Element {
   // compared against a file the user just saved somewhere else.
   const [receipt, setReceipt] = useState<string | null>(null);
   const [showRawData, setShowRawData] = useState(false);
+  const [filterQuery, setFilterQuery] = useState("");
+  const [showLegend, setShowLegend] = useState(false);
 
   const keeperText = useMemo(() => serializeKeeperData(keeperData), [keeperData]);
-  const entries = useMemo(() => sortEntries(keeperData), [keeperData]);
+  const visibleEntries = useMemo(() => filterEntries(filterQuery, keeperData), [filterQuery, keeperData]);
   const entryCount = keeperData.size;
   const readable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
 
   useEffect((): void => {
     refreshQuarantine();
   }, [refreshQuarantine]);
+
+  // The screen stays mounted between tab switches, so a filter typed once would silently
+  // hide entries the next time the tab is opened.
+  useFocusEffect(
+    useCallback((): (() => void) => {
+      return (): void => setFilterQuery("");
+    }, []),
+  );
 
   const showStatus = useCallback((text: string, color: string): void => {
     setStatusMsg({ text, color });
@@ -251,7 +262,11 @@ function KeeperScreen(): React.JSX.Element {
   }, [entryCount, handleDiscardConfirmed, t]);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+    >
       {/* Unreadable keeper states */}
       {keeperStatus === "key-unavailable" && (
         <KeeperBanner
@@ -316,20 +331,53 @@ function KeeperScreen(): React.JSX.Element {
         />
       )}
 
+      {/* The symbols are compact by design; this is the one place that explains them,
+          and it stays collapsed so it costs a line rather than a screenful. */}
+      {readable ? (
+        <TouchableOpacity
+          onPress={(): void => setShowLegend((previous) => !previous)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showLegend }}
+          testID="keeper-legend-toggle"
+        >
+          <Text style={styles.legendToggle}>{t("keeper.legendToggle")}</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {readable && showLegend ? (
+        <View style={styles.legendBody} testID="keeper-legend-body">
+          <Text style={styles.legendText}>{t("keeper.legendSymbols")}</Text>
+          <Text style={styles.legendText}>{t("keeper.openFieldsNote")}</Text>
+        </View>
+      ) : null}
+
+      {/* A long list stops being scannable long before it stops being readable */}
+      {readable && entryCount > KEEPER_FILTER_THRESHOLD ? (
+        <TextInput
+          style={styles.filterInput}
+          value={filterQuery}
+          onChangeText={setFilterQuery}
+          placeholder={t("keeper.filterPlaceholder")}
+          placeholderTextColor={theme.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          accessibilityLabel={t("keeper.filterPlaceholder")}
+          testID="keeper-filter-input"
+        />
+      ) : null}
+
       {/* What is actually kept: the reason this screen exists */}
       {readable ? (
         <View style={styles.entryList} testID="keeper-entry-list">
-          {entries.map((keepObj) => {
+          {visibleEntries.map((keepObj) => {
             const tag = toString(keepObj);
-            const summary = isWildcardEntry(keepObj.settings)
-              ? t("keeper.wildcard")
-              : settingsTokens(keepObj.settings).join(" · ");
+            const summary = formatSettingsSummary(keepObj.settings);
             return (
               <View
                 key={tag}
                 style={styles.entryRow}
                 accessible
-                accessibilityLabel={`${tag}, ${summary}`}
+                accessibilityLabel={`${tag}, ${describeSettings(keepObj.settings, t)}`}
                 testID="keeper-entry-row"
               >
                 <Text style={styles.entryTag}>{tag}</Text>
@@ -341,7 +389,11 @@ function KeeperScreen(): React.JSX.Element {
       ) : null}
 
       <Text style={styles.entryCount} testID="keeper-entry-count">
-        {readable ? t("keeper.entryCount", { count: entryCount }) : t("keeper.entriesUnavailable")}
+        {!readable
+          ? t("keeper.entriesUnavailable")
+          : filterQuery.trim().length > 0
+            ? t("keeper.filteredCount", { matched: visibleEntries.length, total: entryCount })
+            : t("keeper.entryCount", { count: entryCount })}
       </Text>
 
       {/* The serialized form stays reachable for anyone comparing with a file */}
@@ -507,8 +559,35 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
     },
     entrySettings: {
       fontSize: 12,
+      // Monospace keeps the six setting slots in the same columns on every row; the slots are
+      // padded to equal width so rows can be compared vertically instead of read one by one.
+      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
       color: theme.textSecondary,
       marginTop: 2,
+    },
+    legendToggle: {
+      fontSize: 13,
+      color: theme.accent,
+      marginBottom: 6,
+    },
+    legendBody: {
+      marginBottom: 8,
+    },
+    legendText: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      marginBottom: 4,
+    },
+    filterInput: {
+      borderWidth: 1,
+      borderColor: theme.inputBorder,
+      borderRadius: theme.radii.control,
+      backgroundColor: theme.input,
+      color: theme.text,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      fontSize: 15,
+      marginBottom: 6,
     },
     blobToggle: {
       fontSize: 13,

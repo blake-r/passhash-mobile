@@ -5,7 +5,6 @@
 import { SiteObj, createSiteObj, toString } from "./site-tag";
 
 export interface KeepObj extends SiteObj {
-  path: string[];
   settings: KeeperSettings;
 }
 
@@ -29,7 +28,6 @@ const SETTING_CODES = new Map<string, keyof KeeperSettings>([
 
 function createKeepObj(siteTag: string, settings: KeeperSettings): KeepObj {
   const keepObj = createSiteObj(siteTag) as KeepObj;
-  keepObj.path = keepObj.tag.split(".");
   keepObj.settings = settings;
   return keepObj;
 }

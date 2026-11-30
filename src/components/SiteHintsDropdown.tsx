@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, TouchableOpacity, View, StyleSheet, Platform } from "react-native";
 
 import { useTheme } from "../theme";
+import { describeSettings } from "../utils/keeper-view";
+import { toString } from "../utils/site-tag";
 
 import type { KeepObj } from "../utils/keeper";
 
@@ -58,16 +60,11 @@ function SiteHintsDropdown({ hints, onSelect, currentSiteTag }: SiteHintsDropdow
           fontSize: 16,
           fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
           color: theme.text,
-          flex: 1,
+          flexShrink: 1,
         },
         hintTextSelected: {
           fontWeight: "bold",
           color: theme.accent,
-        },
-        hintSettings: {
-          fontSize: 12,
-          color: theme.textSecondary,
-          marginLeft: 8,
         },
       }),
     [theme],
@@ -85,43 +82,30 @@ function SiteHintsDropdown({ hints, onSelect, currentSiteTag }: SiteHintsDropdow
           of tags, so it has to scroll instead of clipping the tail. */}
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {hints.map((item, index) => {
-          const tagStr = item.tag;
+          // The row shows the tag that selecting it will actually generate for; showing the
+          // base tag here while setting a versioned one produced passwords for a tag the
+          // user never saw. The same string decides the selected state, so a versioned entry
+          // that is loaded also looks loaded.
+          const tagStr = toString(item);
           const isSelected = tagStr === currentSiteTag;
           return (
             <TouchableOpacity
-              key={`${item.tag}-${index}`}
+              key={`${tagStr}-${index}`}
               style={[styles.hintItem, isSelected && styles.hintItemSelected]}
               onPress={() => onSelect(item)}
               accessibilityRole="button"
-              accessibilityLabel={`Select site tag: ${tagStr}`}
+              accessibilityLabel={`${t("generator.hints.select", { tag: tagStr })}, ${describeSettings(item.settings, t)}`}
               accessibilityState={{ selected: isSelected }}
               testID="site-hint-row"
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Text style={[styles.hintText, isSelected && styles.hintTextSelected]}>{tagStr}</Text>
-              {item.settings && <Text style={styles.hintSettings}>{makeSettingsSummary(item.settings)}</Text>}
             </TouchableOpacity>
           );
         })}
       </ScrollView>
     </View>
   );
-}
-
-function makeSettingsSummary(settings: KeepObj["settings"]): string {
-  const parts: string[] = [];
-
-  // Requirements (in order: digits, punctuation, mixedCase)
-  if (settings.digits === true) parts.push("0-9");
-  if (settings.punctuation === true) parts.push("!@#");
-  if (settings.mixedCase === true) parts.push("Aa");
-
-  // Restrictions (in order: noSpecial, digitsOnly, length)
-  if (settings.special === false) parts.push("A-Za-z");
-  if (settings.digitsOnly === true) parts.push("0-9");
-  if (settings.length !== null) parts.push(`${settings.length}`);
-
-  return parts.join(" • ");
 }
 
 export default SiteHintsDropdown;

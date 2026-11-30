@@ -54,7 +54,8 @@
     },
     "hints": {
       "title": "Site tag hints",
-      "placeholder": "Enter site tag to get hints..."
+      "placeholder": "Enter site tag to get hints...",
+      "select": "Select site tag: {{tag}}"
     },
     "keeper": {
       "paused": "Keeper is not writable right now, so this password is not saved. Open the Keeper tab for details.",
@@ -138,7 +139,13 @@
       "done": "Previous keeper data restored",
       "failed": "Could not restore previous keeper data"
     },
-    "wildcard": "any settings",
+    "stateOff": "off",
+    "stateAny": "any value",
+    "legendToggle": "What do these symbols mean?",
+    "legendSymbols": "0-9 digits · !@# punctuation · Aa mixed case · A-Za-z no special characters · 123 digits only · number length · * any value · - switched off",
+    "openFieldsNote": "Fields left open are filled from your current settings the next time you generate for that site.",
+    "filterPlaceholder": "Filter tags",
+    "filteredCount": "{{matched}} / {{total}} shown",
     "showRawData": "Show raw data",
     "hideRawData": "Hide raw data"
   },
