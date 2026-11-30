@@ -80,7 +80,7 @@ function App(): React.JSX.Element {
 
             return <Ionicons name={iconName} size={24} color={color} />;
           },
-          tabBarActiveTintColor: theme.accent,
+          tabBarActiveTintColor: theme.accentInk,
           tabBarInactiveTintColor: theme.tabInactive,
           tabBarLabelStyle: {
             fontSize: 14,

@@ -157,7 +157,7 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       color: theme.text,
     },
     optionTextSelected: {
-      color: theme.accent,
+      color: theme.accentInk,
       fontWeight: "bold",
     },
   });

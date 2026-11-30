@@ -17,3 +17,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Das Erzeugen für einen erhöhten Tag (+1) überschreibt nicht mehr die gespeicherten Einstellungen dieser Seite.
 - Jede gespeicherte Seite zeigt ihre festgelegten Einstellungen als feste Symbolreihe, mit kurzer Legende und Filter für lange Listen.
 - Screenreader beschreiben die Einstellungen jeder gespeicherten Seite jetzt in Worten statt in Symbolnamen.
+- Legenden-Links und die aktive Tab-Beschriftung sind im hellen Theme besser lesbar; nicht festgelegte Einstellungen zeigen eine zentrierte Markierung, damit die Symbolreihe gleichmäßig bleibt.

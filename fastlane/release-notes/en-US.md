@@ -17,3 +17,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Generating for a versioned tag (+1) no longer overwrites the saved settings of that site.
 - Every saved site now shows its pinned settings as a fixed row of symbols, with a short legend and a filter for long lists.
 - Screen readers now describe each saved site's settings in plain words instead of symbol names.
+- Legend links and the active tab label are easier to read in the light theme; unset settings show a centered marker so the symbol row stays even.
