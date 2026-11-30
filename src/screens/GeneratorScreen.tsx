@@ -11,9 +11,8 @@ import { Button, StatusMessage, Card, CompactSettingRow, LengthSliderRow, SiteHi
 import { useAppStore, GeneratorSettings, generatorSettingsToCodes } from "../state/app-store";
 import { useTheme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
-import { filterHints } from "../utils/hints";
 import { areSettingsCompatible } from "../utils/keeper";
-import { differingFields } from "../utils/keeper-view";
+import { differingFields, filterEntries } from "../utils/keeper-view";
 import { createSiteObj, toString } from "../utils/site-tag";
 
 import { makeStyles } from "./GeneratorScreen.styles";
@@ -63,7 +62,7 @@ function GeneratorScreen(): React.JSX.Element {
 
   // Hints are derived from (siteTag, keeperData); only their visibility is
   // state. Keeping the rows in state as well let focus show a stale list.
-  const hints = useMemo(() => filterHints(siteTag, keeperData), [siteTag, keeperData]);
+  const hints = useMemo(() => filterEntries(siteTag, keeperData), [siteTag, keeperData]);
   const [hintsOpen, setHintsOpen] = useState(false);
 
   const { digits, punctuation, mixedCase, noSpecial, digitsOnly, passwordLength } = settings;
@@ -205,7 +204,7 @@ function GeneratorScreen(): React.JSX.Element {
 
   const openHintsFor = useCallback(
     (text: string) => {
-      setHintsOpen(filterHints(text, keeperData).length > 0);
+      setHintsOpen(filterEntries(text, keeperData).length > 0);
     },
     [keeperData],
   );
