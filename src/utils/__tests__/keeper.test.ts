@@ -1,4 +1,9 @@
 import {
+  areSettingsCompatible,
+  areSettingsEqual,
+  fillMissingSettings,
+  findMissingTags,
+  mergeKeeperText,
   parseKeeperText,
   serializeKeeperData,
   upsertSiteTag,
@@ -122,5 +127,59 @@ describe("upsertSiteTag + serializeKeeperData", () => {
         .split("\n")
         .map((line) => line.split("=")[0]),
     ).toEqual(["alpha", "zebra"]);
+  });
+});
+
+describe("settings compatibility", () => {
+  const stored: KeeperSettings = {
+    digits: true,
+    punctuation: false,
+    mixedCase: true,
+    special: true,
+    digitsOnly: false,
+    length: 8,
+  };
+
+  it("treats null fields as wildcards", () => {
+    const imported = parseKeeperSettings("");
+    expect(areSettingsCompatible(stored, imported)).toBe(true);
+  });
+
+  it("rejects concrete disagreement", () => {
+    const conflicting = { ...stored, length: 12 };
+    expect(areSettingsCompatible(stored, conflicting)).toBe(false);
+  });
+
+  it("fills wildcard fields without touching concrete ones", () => {
+    const incoming = { ...stored, length: 12 };
+    const merged = fillMissingSettings(parseKeeperSettings(""), incoming);
+    expect(merged).toEqual(incoming);
+    expect(fillMissingSettings(stored, incoming)).toEqual(stored);
+  });
+
+  it("compares settings by value", () => {
+    expect(areSettingsEqual(stored, { ...stored })).toBe(true);
+    expect(areSettingsEqual(stored, { ...stored, digitsOnly: true })).toBe(false);
+  });
+});
+
+describe("legacy recovery merge", () => {
+  it("adds only entries missing from keeper", () => {
+    const base = "google=DpMso8";
+    const legacy = "google=dO16\nbank=DpMso8";
+    const merged = mergeKeeperText(base, legacy);
+    expect(merged.addedTags).toEqual(["bank"]);
+    expect(merged.text.split("\n")).toEqual(["bank=DpMso8", "google=DpMso8"]);
+  });
+
+  it("never overwrites an existing entry", () => {
+    const merged = mergeKeeperText("google=DpMso8", "google=dO16");
+    expect(merged.addedTags).toEqual([]);
+    expect(merged.text).toBe("google=DpMso8");
+  });
+
+  it("reports tags present in legacy but missing from keeper", () => {
+    expect(findMissingTags("google=DpMso8", "google=DpMso8\nbank=DpMso8")).toEqual(["bank"]);
+    expect(findMissingTags("google=DpMso8\nbank=DpMso8", "google=DpMso8")).toEqual([]);
   });
 });

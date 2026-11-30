@@ -1,10 +1,25 @@
+import * as SecureStore from "expo-secure-store";
 import AesGcmCrypto from "react-native-aes-gcm-crypto";
 
-import { encryptKeeperData, decryptKeeperData, isEncryptedEnvelope } from "../secure-storage";
+import {
+  decryptKeeperData,
+  encryptKeeperData,
+  isEncryptedEnvelope,
+  KeeperDecryptError,
+  readKeyBase64,
+  simulateLockedKeychainOnce,
+} from "../secure-storage";
+
+let mockStoredKey: string | null = null;
 
 jest.mock("expo-secure-store", () => ({
-  getItemAsync: jest.fn(async () => null),
-  setItemAsync: jest.fn(async () => undefined),
+  getItemAsync: jest.fn(async () => mockStoredKey),
+  setItemAsync: jest.fn(async (_alias: string, value: string) => {
+    mockStoredKey = value;
+  }),
+  deleteItemAsync: jest.fn(async () => {
+    mockStoredKey = null;
+  }),
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
 }));
 
@@ -24,6 +39,11 @@ jest.mock("react-native-aes-gcm-crypto", () => ({
   },
 }));
 
+beforeEach(() => {
+  mockStoredKey = null;
+  jest.clearAllMocks();
+});
+
 describe("secure-storage envelope", () => {
   it("encrypts into a versioned v1 envelope", async () => {
     const envelope = await encryptKeeperData("google=D8");
@@ -34,7 +54,7 @@ describe("secure-storage envelope", () => {
   });
 
   it("round-trips through encrypt + decrypt", async () => {
-    const original = "google=DpMSo8\nbank:2=dO16";
+    const original = "google=DpMso8\nbank:2=dO16";
     const envelope = await encryptKeeperData(original);
     await expect(decryptKeeperData(envelope)).resolves.toBe(original);
   });
@@ -49,5 +69,32 @@ describe("secure-storage envelope", () => {
 
   it("does not treat legacy data as an envelope", () => {
     expect(isEncryptedEnvelope("google=D8")).toBe(false);
+  });
+
+  it("reports a missing key without creating one", async () => {
+    await expect(readKeyBase64()).resolves.toEqual({ kind: "missing" });
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it("fails with key-missing instead of minting a replacement key", async () => {
+    const envelope = await encryptKeeperData("google=D8");
+    mockStoredKey = null;
+    (SecureStore.setItemAsync as jest.Mock).mockClear();
+
+    const failure = await decryptKeeperData(envelope).catch((error) => error);
+    expect(failure).toBeInstanceOf(KeeperDecryptError);
+    expect((failure as KeeperDecryptError).reason).toBe("key-missing");
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it("separates a temporarily unreadable key from a lost one", async () => {
+    const envelope = await encryptKeeperData("google=D8");
+    simulateLockedKeychainOnce();
+
+    const failure = await decryptKeeperData(envelope).catch((error) => error);
+    expect(failure).toBeInstanceOf(KeeperDecryptError);
+    expect((failure as KeeperDecryptError).reason).toBe("key-unavailable");
+    // The transient failure must not consume or replace the real key.
+    await expect(decryptKeeperData(envelope)).resolves.toBe("google=D8");
   });
 });

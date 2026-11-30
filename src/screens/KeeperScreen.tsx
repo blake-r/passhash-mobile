@@ -2,36 +2,115 @@
 // Based on QtQuick KeeperPage.qml from the original project
 
 import * as Clipboard from "expo-clipboard";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { View, TextInput, StyleSheet, Platform, Alert, Text } from "react-native";
+import { View, TextInput, StyleSheet, Platform, Alert, Text, ScrollView, TouchableOpacity } from "react-native";
 
 import { Button, StatusMessage } from "../components";
 import { useAppStore } from "../state/app-store";
 import { useTheme, Theme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
-import { serializeKeeperData, isValidKeeperText } from "../utils/keeper";
+import { isValidKeeperText, parseKeeperText, serializeKeeperData } from "../utils/keeper";
+import { exportKeeperToFile, isFileTransferAvailable, pickKeeperFileText } from "../utils/keeper-file";
 
-interface StatusMessage {
+interface StatusMessageState {
   text: string;
   color: string;
+}
+
+interface BannerAction {
+  label: string;
+  onPress: () => void;
+  testID?: string;
+}
+
+interface BannerProps {
+  tone: string;
+  title: string;
+  message: string;
+  code?: string;
+  testID?: string;
+  actions?: BannerAction[];
+}
+
+function KeeperBanner({ tone, title, message, code, testID, actions }: BannerProps): React.JSX.Element {
+  const theme = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
+  return (
+    <View style={[styles.banner, { borderColor: tone }]} accessibilityRole="alert" testID={testID}>
+      <Text style={[styles.bannerTitle, { color: tone }]}>{title}</Text>
+      <Text style={styles.bannerMessage}>{message}</Text>
+      {code ? <Text style={styles.bannerCode}>{code}</Text> : null}
+      {actions && actions.length > 0 ? (
+        <View style={styles.bannerActions}>
+          {actions.map((action) => (
+            <TouchableOpacity
+              key={action.label}
+              style={styles.bannerAction}
+              onPress={action.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              testID={action.testID}
+            >
+              <Text style={styles.bannerActionText}>{action.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 function KeeperScreen(): React.JSX.Element {
   const { t } = useTranslation();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+
   const keeperData = useAppStore((state) => state.keeperData);
-  const setKeeperText = useAppStore((state) => state.setKeeperText);
-  const [statusMsg, setStatusMsg] = useState<StatusMessage>({ text: "", color: theme.textMuted });
+  const keeperStatus = useAppStore((state) => state.keeperStatus);
+  const legacySweep = useAppStore((state) => state.legacySweep);
+  const quarantine = useAppStore((state) => state.quarantine);
+  const importKeeperText = useAppStore((state) => state.importKeeperText);
+  const discardKeeper = useAppStore((state) => state.discardKeeper);
+  const recoverFromLegacy = useAppStore((state) => state.recoverFromLegacy);
+  const keepKeeperOnly = useAppStore((state) => state.keepKeeperOnly);
+  const restoreQuarantineEntry = useAppStore((state) => state.restoreQuarantineEntry);
+  const retryKeeperLoad = useAppStore((state) => state.retryKeeperLoad);
+  const refreshQuarantine = useAppStore((state) => state.refreshQuarantine);
+
+  const [statusMsg, setStatusMsg] = useState<StatusMessageState>({ text: "", color: theme.textMuted });
 
   const keeperText = useMemo(() => serializeKeeperData(keeperData), [keeperData]);
+  const entryCount = keeperData.size;
+  const readable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
+
+  useEffect((): void => {
+    refreshQuarantine();
+  }, [refreshQuarantine]);
 
   const showStatus = useCallback((text: string, color: string): void => {
     setStatusMsg({ text, color });
   }, []);
 
-  const handleExport = useCallback(async (): Promise<void> => {
+  const handleExportFile = useCallback(async (): Promise<void> => {
+    if (!keeperText) {
+      showStatus(t("keeper.nothingToExport"), theme.status.warning);
+      return;
+    }
+    try {
+      const shared = await exportKeeperToFile(keeperText);
+      if (shared) {
+        showStatus(t("keeper.exportFileSuccess", { count: entryCount }), theme.status.success);
+      } else {
+        showStatus(t("keeper.exportFileUnavailable"), theme.status.warning);
+      }
+    } catch (error) {
+      console.error("Keeper file export failed:", error);
+      showStatus(t("keeper.exportFileFailed"), theme.status.error);
+    }
+  }, [keeperText, entryCount, showStatus, t, theme]);
+
+  const handleExportClipboard = useCallback(async (): Promise<void> => {
     try {
       await copyWithAutoClear(keeperText);
       showStatus(t("keeper.exportSuccess"), theme.status.success);
@@ -40,20 +119,13 @@ function KeeperScreen(): React.JSX.Element {
     }
   }, [keeperText, showStatus, t, theme]);
 
-  const handleImport = useCallback(async (): Promise<void> => {
-    try {
-      const clipboardContent = await Clipboard.getStringAsync();
-
-      if (!clipboardContent || clipboardContent.trim().length === 0) {
-        showStatus(t("keeper.emptyClipboard"), theme.status.warning);
-        return;
-      }
-
-      if (!isValidKeeperText(clipboardContent)) {
+  const applyImportedText = useCallback(
+    async (text: string): Promise<void> => {
+      if (!isValidKeeperText(text)) {
         showStatus(t("keeper.invalidClipboard"), theme.status.error);
         return;
       }
-
+      const parsedCount = parseKeeperText(text).size;
       Alert.alert(t("keeper.importConfirmation.title"), t("keeper.importConfirmation.message"), [
         {
           text: t("keeper.importConfirmation.cancel"),
@@ -65,49 +137,216 @@ function KeeperScreen(): React.JSX.Element {
         {
           text: t("keeper.importConfirmation.ok"),
           onPress: async (): Promise<void> => {
-            await setKeeperText(clipboardContent);
-            showStatus(t("keeper.importSuccess"), theme.status.warning);
+            const imported = await importKeeperText(text);
+            if (imported) {
+              showStatus(t("keeper.importSuccessCount", { count: parsedCount }), theme.status.warning);
+            } else {
+              showStatus(t("keeper.importFailed"), theme.status.error);
+            }
           },
         },
       ]);
+    },
+    [importKeeperText, showStatus, t, theme],
+  );
+
+  const handleImportFile = useCallback(async (): Promise<void> => {
+    try {
+      if (!isFileTransferAvailable()) {
+        showStatus(t("keeper.importFileUnavailable"), theme.status.warning);
+        return;
+      }
+      const text = await pickKeeperFileText();
+      if (text === null) {
+        return;
+      }
+      await applyImportedText(text);
+    } catch (error) {
+      console.error("Keeper file import failed:", error);
+      showStatus(t("keeper.importFailed"), theme.status.error);
+    }
+  }, [applyImportedText, showStatus, t, theme]);
+
+  const handleImportClipboard = useCallback(async (): Promise<void> => {
+    try {
+      const clipboardContent = await Clipboard.getStringAsync();
+      if (!clipboardContent || clipboardContent.trim().length === 0) {
+        showStatus(t("keeper.emptyClipboard"), theme.status.warning);
+        return;
+      }
+      await applyImportedText(clipboardContent);
     } catch {
       showStatus(t("keeper.importFailed"), theme.status.error);
     }
-  }, [setKeeperText, showStatus, t, theme]);
+  }, [applyImportedText, showStatus, t, theme]);
+
+  const handleRetry = useCallback(async (): Promise<void> => {
+    await retryKeeperLoad();
+    showStatus(t("keeper.status.keyUnavailable.retried"), theme.status.info);
+  }, [retryKeeperLoad, showStatus, t, theme]);
+
+  const handleRecoverLegacy = useCallback(async (): Promise<void> => {
+    const addedTags = await recoverFromLegacy();
+    if (addedTags.length > 0) {
+      showStatus(t("keeper.recoverLegacy.done", { count: addedTags.length }), theme.status.success);
+    } else {
+      showStatus(t("keeper.recoverLegacy.failed"), theme.status.error);
+    }
+    await refreshQuarantine();
+  }, [recoverFromLegacy, refreshQuarantine, showStatus, t, theme]);
+
+  const handleKeepKeeperOnly = useCallback(async (): Promise<void> => {
+    await keepKeeperOnly();
+    showStatus(t("keeper.mergeLegacy.kept", {}), theme.status.info);
+    await refreshQuarantine();
+  }, [keepKeeperOnly, refreshQuarantine, showStatus, t, theme]);
+
+  const handleRestoreQuarantine = useCallback(
+    async (id: string): Promise<void> => {
+      const restored = await restoreQuarantineEntry(id);
+      if (restored) {
+        showStatus(t("keeper.quarantine.done"), theme.status.success);
+      } else {
+        showStatus(t("keeper.quarantine.failed"), theme.status.error);
+      }
+    },
+    [restoreQuarantineEntry, showStatus, t, theme],
+  );
+
+  const handleDiscardConfirmed = useCallback(async (): Promise<void> => {
+    const discarded = await discardKeeper();
+    if (discarded) {
+      showStatus(t("keeper.discard.done"), theme.status.warning);
+    } else {
+      showStatus(t("keeper.discard.failed"), theme.status.error);
+    }
+    await refreshQuarantine();
+  }, [discardKeeper, refreshQuarantine, showStatus, t, theme]);
+
+  const handleDiscardPress = useCallback((): void => {
+    Alert.alert(t("keeper.discard.confirmTitle"), t("keeper.discard.confirmMessage", { count: entryCount }), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("keeper.discard.confirmOk"), style: "destructive", onPress: handleDiscardConfirmed },
+    ]);
+  }, [entryCount, handleDiscardConfirmed, t]);
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+      {/* Unreadable keeper states */}
+      {keeperStatus === "key-unavailable" && (
+        <KeeperBanner
+          tone={theme.status.warning}
+          title={t("keeper.status.keyUnavailable.title")}
+          message={t("keeper.status.keyUnavailable.message")}
+          testID="keeper-key-unavailable-banner"
+          actions={[
+            {
+              label: t("keeper.status.keyUnavailable.retry"),
+              onPress: handleRetry,
+              testID: "keeper-retry-button",
+            },
+          ]}
+        />
+      )}
+
+      {keeperStatus === "key-lost" && (
+        <KeeperBanner
+          tone={theme.status.error}
+          title={t("keeper.status.keyLost.title")}
+          message={t("keeper.status.keyLost.message")}
+          code="KEEPER_KEY_LOST"
+          testID="keeper-key-lost-banner"
+          actions={[
+            ...(legacySweep.kind === "recover"
+              ? [
+                  {
+                    label: t("keeper.recoverLegacy.action", { count: legacySweep.tags.length }),
+                    onPress: handleRecoverLegacy,
+                  },
+                ]
+              : []),
+            { label: t("keeper.discard.action"), onPress: handleDiscardPress },
+          ]}
+        />
+      )}
+
+      {/* Legacy settings file still holds entries that keeper does not have */}
+      {legacySweep.kind === "extras" && (
+        <KeeperBanner
+          tone={theme.status.info}
+          title={t("keeper.mergeLegacy.title", { count: legacySweep.extraTags.length })}
+          message={t("keeper.mergeLegacy.message")}
+          actions={[
+            {
+              label: t("keeper.recoverLegacy.action", { count: legacySweep.extraTags.length }),
+              onPress: handleRecoverLegacy,
+            },
+            { label: t("keeper.mergeLegacy.keepOnly"), onPress: handleKeepKeeperOnly },
+          ]}
+        />
+      )}
+
+      {/* Undo for destructive operations */}
+      {quarantine.length > 0 && keeperStatus !== "key-lost" && (
+        <KeeperBanner
+          tone={theme.textSecondary}
+          title={t("keeper.quarantine.title")}
+          message={t("keeper.quarantine.message", { count: quarantine.length })}
+          actions={[{ label: t("keeper.quarantine.action"), onPress: () => handleRestoreQuarantine(quarantine[0].id) }]}
+        />
+      )}
+
       {/* Keeper data text area */}
       <View style={styles.textAreaContainer} accessibilityLabel={t("tabs.keeper")}>
         <TextInput
           style={styles.textArea}
-          value={keeperText}
+          value={readable ? keeperText : ""}
           multiline={true}
           editable={false}
           selectTextOnFocus
-          accessibilityLabel={t("keeper.export")}
+          accessibilityLabel="Keeper data"
           accessibilityRole="none"
-          accessibilityHint="Keeper data area, read-only"
+          accessibilityHint="Read-only keeper data"
           testID="keeper-data-textarea"
         />
       </View>
+
+      <Text style={styles.entryCount} testID="keeper-entry-count">
+        {t("keeper.entryCount", { count: entryCount })}
+      </Text>
 
       {/* Status message */}
       <StatusMessage text={statusMsg.text} color={statusMsg.color} />
 
       {/* Export/Import buttons */}
       <View style={styles.buttonRow}>
-        <Button title="keeper.export" onPress={handleExport} style={styles.button} testID="export-button" />
-        <Button title="keeper.import" onPress={handleImport} style={styles.button} testID="import-button" />
+        <Button title="keeper.exportFile" onPress={handleExportFile} style={styles.button} testID="export-button" />
+        <Button title="keeper.importFile" onPress={handleImportFile} style={styles.button} testID="import-button" />
+      </View>
+
+      {/* Clipboard is a convenience path only; it is cleared after a timeout */}
+      <View style={styles.buttonRow}>
+        <Button
+          title="keeper.copyToClipboard"
+          onPress={handleExportClipboard}
+          style={styles.button}
+          testID="copy-button"
+        />
+        <Button
+          title="keeper.pasteFromClipboard"
+          onPress={handleImportClipboard}
+          style={styles.button}
+          testID="paste-button"
+        />
       </View>
 
       {/* Empty state hint */}
-      {!keeperText || keeperText.trim().length === 0 ? (
+      {entryCount === 0 && readable ? (
         <View style={styles.emptyStateContainer} accessibilityRole="summary">
           <Text style={styles.emptyStateText}>{t("keeper.emptyState")}</Text>
         </View>
       ) : null}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -115,15 +354,57 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
   return StyleSheet.create({
     container: {
       flex: 1,
-      padding: 6,
       backgroundColor: theme.bg,
     },
+    scrollContent: {
+      padding: 6,
+      paddingBottom: 16,
+    },
+    banner: {
+      borderWidth: 1,
+      borderRadius: theme.radii.card,
+      padding: 10,
+      marginBottom: 8,
+      backgroundColor: theme.card,
+    },
+    bannerTitle: {
+      fontSize: 14,
+      fontWeight: "bold",
+      marginBottom: 4,
+    },
+    bannerMessage: {
+      fontSize: 13,
+      color: theme.textSecondary,
+    },
+    bannerCode: {
+      fontSize: 11,
+      color: theme.textMuted,
+      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+      marginTop: 4,
+    },
+    bannerActions: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginTop: 8,
+    },
+    bannerAction: {
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: theme.radii.control,
+      borderWidth: 1,
+      borderColor: theme.inputBorder,
+    },
+    bannerActionText: {
+      fontSize: 12,
+      color: theme.text,
+    },
     textAreaContainer: {
-      flex: 1,
+      height: 200,
       borderWidth: 1,
       borderColor: theme.inputBorder,
       borderRadius: theme.radii.control,
-      marginBottom: 8,
+      marginBottom: 6,
       overflow: "hidden",
     },
     textArea: {
@@ -134,6 +415,11 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       textAlignVertical: "top",
       backgroundColor: theme.input,
       color: theme.text,
+    },
+    entryCount: {
+      fontSize: 12,
+      color: theme.textMuted,
+      marginBottom: 4,
     },
     buttonRow: {
       flexDirection: "row",

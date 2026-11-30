@@ -8,10 +8,11 @@ import { View, Text, ScrollView, TextInput, TouchableOpacity, AppState } from "r
 
 import { PassHashCommon } from "../algorithms/passhash";
 import { Button, StatusMessage, Card, CompactSettingRow, LengthSliderRow, SiteHintsDropdown } from "../components";
-import { useAppStore, GeneratorSettings } from "../state/app-store";
+import { useAppStore, GeneratorSettings, generatorSettingsToCodes } from "../state/app-store";
 import { useTheme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { filterHints } from "../utils/hints";
+import { areSettingsEqual } from "../utils/keeper";
 import { createSiteObj, toString } from "../utils/site-tag";
 
 import { makeStyles } from "./GeneratorScreen.styles";
@@ -45,9 +46,13 @@ function GeneratorScreen(): React.JSX.Element {
   const settings = useAppStore((state) => state.settings);
   const savedSettings = useAppStore((state) => state.savedSettings);
   const keeperData = useAppStore((state) => state.keeperData);
+  const keeperStatus = useAppStore((state) => state.keeperStatus);
   const setSetting = useAppStore((state) => state.setSetting);
   const persistSettings = useAppStore((state) => state.persistSettings);
   const storeSiteTag = useAppStore((state) => state.storeSiteTag);
+  const updateSavedSettings = useAppStore((state) => state.updateSavedSettings);
+
+  const keeperWritable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
 
   const { digits, punctuation, mixedCase, noSpecial, digitsOnly, passwordLength } = settings;
 
@@ -264,7 +269,9 @@ function GeneratorScreen(): React.JSX.Element {
     setSiteTag(bumpedTag);
 
     if (masterKey.length > 0) {
-      generateHash();
+      // Generate for the bumped tag: the closure still holds the previous one,
+      // which used to write an entry for the tag the user is moving away from.
+      generateHash(undefined, bumpedTag);
     }
   }, [siteTag, masterKey, generateHash]);
 
@@ -335,6 +342,20 @@ function GeneratorScreen(): React.JSX.Element {
     savedSettings.digitsOnly !== digitsOnly ||
     savedSettings.passwordLength !== passwordLength;
 
+  const currentTag = toString(createSiteObj(siteTag));
+  const storedEntry = keeperData.get(currentTag);
+  const currentCodes = generatorSettingsToCodes(settings);
+  const storedSettingsDiffer = storedEntry !== undefined && !areSettingsEqual(storedEntry.settings, currentCodes);
+  const showKeeperUpdate = keeperWritable && hashWord.length > 0 && storedSettingsDiffer;
+
+  const handleUpdateSavedSettings = useCallback(async (): Promise<void> => {
+    const updated = await updateSavedSettings(currentTag);
+    showStatus(
+      updated ? t("generator.keeper.settingsUpdated") : t("generator.keeper.settingsUpdateFailed"),
+      updated ? theme.status.success : theme.status.error,
+    );
+  }, [currentTag, updateSavedSettings, showStatus, t, theme]);
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -344,6 +365,13 @@ function GeneratorScreen(): React.JSX.Element {
         pointerEvents={showHints ? "box-none" : "auto"}
         keyboardShouldPersistTaps="always"
       >
+        {/* Keeper persistence paused: password generation keeps working */}
+        {!keeperWritable && (
+          <View style={styles.keeperWarning} testID="keeper-paused-banner">
+            <Text style={styles.keeperWarningText}>{t("generator.keeper.paused")}</Text>
+          </View>
+        )}
+
         {/* Card 1: Generation */}
         <Card style={styles.generationCard}>
           {/* Site tag input with version bump */}
@@ -465,6 +493,22 @@ function GeneratorScreen(): React.JSX.Element {
               />
             )}
           </View>
+
+          {/* Saved settings differ from the current ones: explicit update only */}
+          {showKeeperUpdate && (
+            <View style={styles.keeperUpdateRow} testID="keeper-update-row">
+              <Text style={styles.keeperUpdateText}>{t("generator.keeper.settingsDiffer")}</Text>
+              <TouchableOpacity
+                style={styles.keeperUpdateButton}
+                onPress={handleUpdateSavedSettings}
+                accessibilityRole="button"
+                accessibilityLabel={t("generator.keeper.updateSettings")}
+                testID="keeper-update-button"
+              >
+                <Text style={styles.keeperUpdateButtonText}>{t("generator.keeper.updateSettings")}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </Card>
 
         {/* Card 2: Settings (Requirements and Restrictions side by side) */}

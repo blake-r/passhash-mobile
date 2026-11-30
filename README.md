@@ -14,10 +14,10 @@ The most secure way to manage a password is to transform it into data that canno
 
 - **Deterministic Password Generation**: Generate the same password for the same site tag and master key combination
 - **Site Tag Hints**: Quick access to previously used site tags with their settings
-- **Keeper**: Export/import saved site settings for backup or transfer
+- **Keeper**: Saved site settings with file export/import for backup and transfer; unreadable data is detected and can be recovered from the legacy settings file
 - **Settings Tab**: Interface language (English, German, Russian) and theme (system, dark, light)
 - **Auto-clear Master Key**: Master key is automatically cleared after 30 seconds of inactivity and immediately when the app is backgrounded
-- **Encrypted Keeper Storage**: Keeper data (site tags and their settings) is stored encrypted with AES-256-GCM; the device key lives in the platform secure storage (Android Keystore)
+- **Encrypted Keeper Storage**: Keeper data (site tags and their settings) is stored encrypted with AES-256-GCM; the device key lives in the platform secure storage (Android Keystore / iOS Keychain) and never leaves the device. Because the key is device-bound, keeper data restored from another device's backup cannot be decrypted: the app detects that state instead of showing an empty keeper
 - **Clipboard Hygiene**: The clipboard is automatically cleared 30 seconds after a password or keeper data is copied
 - **Cross-platform**: Works on Android and iOS
 
@@ -41,7 +41,9 @@ Settings are stored using the same format as the QtQuick application:
 
 This ensures seamless migration - when users update from the QtQuick version to this React Native version, all their settings will be preserved.
 
-On first launch, legacy plaintext keeper data is migrated transparently into the encrypted storage format (a versioned envelope: the first byte distinguishes legacy JSON/text from AES-GCM v1 ciphertext).
+On first launch, legacy plaintext keeper data is migrated transparently into the encrypted storage format. The stored value is either plaintext (legacy) or a `v1:` envelope holding base64 IV, auth tag and AES-256-GCM ciphertext; the `v1:` prefix is what distinguishes them.
+
+The Qt settings file holds keeper entries in plaintext. It is deleted once its entries are readable through the encrypted store, and it is offered as a recovery source when keeper itself cannot be decrypted.
 
 ## Project Structure
 

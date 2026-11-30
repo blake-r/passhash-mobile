@@ -26,8 +26,8 @@ interface QtSettingsMigrationInterface extends NativeModule {
   } | null>;
 
   /**
-   * Clear Qt settings after successful migration.
-   * @returns Promise that resolves to true when cleared
+   * Delete the Qt config file after a verified migration.
+   * @returns Promise that resolves to true when the file is gone
    */
   clearQtSettings(): Promise<boolean>;
 }
@@ -107,10 +107,14 @@ export async function performQtMigration(): Promise<{
 }
 
 /**
- * Clear Qt settings after successful migration.
- * This is optional and should only be called after confirming the migration was successful.
+ * Delete the Qt config file after a verified migration.
+ *
+ * The native side removes the file instead of renaming it to `.backup`: a
+ * plaintext copy of the keeper on disk contradicts the promise that keeper data
+ * is encrypted at rest. Callers must verify the migrated entries are readable
+ * before calling this.
  */
-export async function clearQtSettingsAfterMigration(): Promise<boolean> {
+export async function deleteLegacyQtSettings(): Promise<boolean> {
   try {
     if (!QtSettingsMigrationModule) {
       console.warn("QtSettingsMigration native module not available");
@@ -118,7 +122,7 @@ export async function clearQtSettingsAfterMigration(): Promise<boolean> {
     }
     return await QtSettingsMigrationModule.clearQtSettings();
   } catch (error) {
-    console.error("Error clearing Qt settings:", error);
+    console.error("Error deleting Qt settings:", error);
     return false;
   }
 }

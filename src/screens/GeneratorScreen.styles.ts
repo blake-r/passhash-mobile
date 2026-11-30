@@ -156,5 +156,45 @@ export function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
     saveButtonTextStyle: {
       fontSize: 16,
     },
+    keeperWarning: {
+      marginHorizontal: 6,
+      marginBottom: 8,
+      padding: 10,
+      borderRadius: theme.radii.control,
+      borderWidth: 1,
+      borderColor: theme.status.warning,
+      backgroundColor: theme.card,
+    },
+    keeperWarningText: {
+      fontSize: 13,
+      color: theme.text,
+    },
+    keeperUpdateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      marginTop: 6,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      borderRadius: theme.radii.control,
+      borderWidth: 1,
+      borderColor: theme.status.info,
+    },
+    keeperUpdateText: {
+      flex: 1,
+      fontSize: 12,
+      color: theme.textSecondary,
+    },
+    keeperUpdateButton: {
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: theme.radii.control,
+      backgroundColor: theme.accentDisabled,
+    },
+    keeperUpdateButtonText: {
+      fontSize: 12,
+      color: theme.text,
+    },
   });
 }

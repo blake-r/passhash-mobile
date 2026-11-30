@@ -55,6 +55,13 @@
     "hints": {
       "title": "Site-Tag-Hinweise",
       "placeholder": "Site-Tag eingeben, um Hinweise zu erhalten..."
+    },
+    "keeper": {
+      "paused": "Der Verwalter ist derzeit nicht beschreibbar, daher wird dieses Passwort nicht gespeichert. Details finden Sie auf der Registerkarte Verwalter.",
+      "settingsDiffer": "Die gespeicherten Einstellungen für diese Seite weichen von den aktuellen ab.",
+      "updateSettings": "Gespeicherte Einstellungen aktualisieren",
+      "settingsUpdated": "Gespeicherte Einstellungen aktualisiert",
+      "settingsUpdateFailed": "Gespeicherte Einstellungen konnten nicht aktualisiert werden"
     }
   },
   "keeper": {
@@ -63,6 +70,7 @@
     "exportSuccess": "Verwalter-Daten in Zwischenablage exportiert",
     "exportFailed": "Export fehlgeschlagen",
     "importSuccess": "Verwalter-Daten aus Zwischenablage importiert",
+    "importSuccessCount": "Importierte Einträge: {{count}}",
     "importFailed": "Import fehlgeschlagen",
     "importConfirmation": {
       "title": "Import bestätigen",
@@ -73,7 +81,55 @@
     },
     "emptyClipboard": "Zwischenablage ist leer",
     "invalidClipboard": "Zwischenablage enthält keine Keeper-Daten",
-    "emptyState": "Drücken Sie 'Exportieren', um Daten zu speichern, oder 'Importieren', um Daten zu laden"
+    "emptyState": "Drücken Sie 'Exportieren', um Daten zu speichern, oder 'Importieren', um Daten zu laden",
+    "entryCount": "Einträge: {{count}}",
+    "exportFile": "Datei exportieren",
+    "importFile": "Datei importieren",
+    "copyToClipboard": "Kopieren",
+    "pasteFromClipboard": "Einfügen",
+    "exportFileSuccess": "Exportierte Einträge: {{count}}",
+    "exportFileFailed": "Sicherungsdatei konnte nicht erstellt werden",
+    "exportFileUnavailable": "Dateifreigabe ist auf diesem Gerät nicht verfügbar",
+    "importFileUnavailable": "Dateiimport ist auf diesem Gerät nicht verfügbar",
+    "nothingToExport": "Es gibt noch nichts zu exportieren",
+    "status": {
+      "keyUnavailable": {
+        "title": "Verwalter ist vorübergehend nicht lesbar",
+        "message": "Der Geräteschlüssel konnte nicht gelesen werden, meist weil der Bildschirm gesperrt ist. Ihre Daten sind unverändert.",
+        "retry": "Erneut versuchen",
+        "retried": "Verwalter-Daten erneut gelesen"
+      },
+      "keyLost": {
+        "title": "Verwalter-Daten können auf diesem Gerät nicht geöffnet werden",
+        "message": "Der Verschlüsselungsschlüssel zu diesen Daten fehlt, zum Beispiel nach der Wiederherstellung einer Sicherung auf einem anderen Gerät. Importieren Sie eine Sicherungsdatei, stellen Sie die alten Einstellungen wieder her oder verwerfen Sie die unlesbaren Daten."
+      }
+    },
+    "discard": {
+      "action": "Unlesbare Daten verwerfen",
+      "confirmTitle": "Verwalter-Daten verwerfen?",
+      "confirmMessage": "Dies entfernt alle Verwalter-Einträge ({{count}}) von diesem Gerät. Eine Kopie bleibt bis zur nächsten destruktiven Aktion zum Rückgängigmachen erhalten.",
+      "confirmOk": "Verwerfen",
+      "done": "Verwalter-Daten verworfen",
+      "failed": "Verwalter-Daten konnten nicht verworfen werden"
+    },
+    "recoverLegacy": {
+      "action": "{{count}} Einträge aus alten Einstellungen wiederherstellen",
+      "done": "Wiederhergestellte Einträge: {{count}}",
+      "failed": "Alte Einstellungen konnten nicht wiederhergestellt werden"
+    },
+    "mergeLegacy": {
+      "title": "Alte Einstellungen enthalten {{count}} Einträge, die im Verwalter fehlen",
+      "message": "Diese Einträge existieren nur in der alten Klartext-Einstellungsdatei. Führen Sie sie mit dem Verwalter zusammen oder behalten Sie den Verwalter und löschen Sie die alte Datei.",
+      "keepOnly": "Nur Verwalter behalten",
+      "kept": "Alte Einstellungsdatei gelöscht"
+    },
+    "quarantine": {
+      "title": "Frühere Verwalter-Daten verfügbar",
+      "message": "Vor destruktiven Aktionen gespeicherte Stände: {{count}}",
+      "action": "Frühere Daten wiederherstellen",
+      "done": "Frühere Verwalter-Daten wiederhergestellt",
+      "failed": "Frühere Verwalter-Daten konnten nicht wiederhergestellt werden"
+    }
   },
   "settings": {
     "language": {
@@ -84,6 +140,22 @@
       "system": "System",
       "dark": "Dunkel",
       "light": "Hell"
+    },
+    "diagnostics": {
+      "title": "Verwalter-Diagnose",
+      "hint": "Nur lokale Zähler. Es wird nichts gesendet.",
+      "empty": "Noch keine Verwalter-Ereignisse aufgezeichnet",
+      "copyReport": "Bericht kopieren",
+      "copied": "Bericht in die Zwischenablage kopiert",
+      "devHint": "Entwicklerwerkzeuge (nur Debug-Builds)",
+      "simulateLostKey": "Verlorenen Schlüssel simulieren",
+      "restoreKey": "Gesicherten Schlüssel wiederherstellen",
+      "simulateLocked": "Gesperrte Keychain einmal simulieren",
+      "lostKeySet": "Schlüssel gelöscht, Chiffrat behalten. Starten Sie die App neu.",
+      "lostKeyFailed": "Kein Schlüssel für eine Simulation vorhanden",
+      "keyRestored": "Gesicherter Schlüssel wiederhergestellt. Starten Sie die App neu.",
+      "keyRestoreFailed": "Kein gesicherter Schlüssel gefunden",
+      "lockedSet": "Der nächste Schlüssel-Lesevorgang schlägt einmal fehl"
     }
   },
   "common": {
