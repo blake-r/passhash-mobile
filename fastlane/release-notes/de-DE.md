@@ -19,4 +19,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Screenreader beschreiben die Einstellungen jeder gespeicherten Seite jetzt in Worten statt in Symbolnamen.
 - Legenden-Links und die aktive Tab-Beschriftung sind im hellen Theme besser lesbar; nicht festgelegte Einstellungen zeigen eine zentrierte Markierung, damit die Symbolreihe gleichmäßig bleibt.
 - Gespeicherte Seiten und ihre Vorschläge laden wieder: der vorherige Build konnte den verschlüsselten Keeper nicht öffnen.
-- Das erzeugte Passwort wird wieder kopiert, und eine Schaltfläche neben dem Passwortfeld kopiert es auf Anforderung.
+- Das erzeugte Passwort wird wieder kopiert, und eine Schaltfläche mit Zwischenablage-Symbol neben dem Passwortfeld kopiert es auf Anforderung.

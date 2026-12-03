@@ -6,6 +6,9 @@ export type { ButtonProps } from "./Button";
 export { default as Card } from "./Card";
 export type { CardProps } from "./Card";
 
+export { default as ClipboardIcon } from "./ClipboardIcon";
+export type { ClipboardIconProps } from "./ClipboardIcon";
+
 export { default as CompactSettingRow } from "./CompactSettingRow";
 export type { CompactSettingRowProps } from "./CompactSettingRow";
 

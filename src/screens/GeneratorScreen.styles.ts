@@ -4,6 +4,10 @@ import { StyleSheet, Platform } from "react-native";
 
 import type { Theme } from "../theme";
 
+// Square control buttons (+1, copy, master key toggle) share one size so their edges line up
+const CONTROL_BUTTON_WIDTH = 50;
+const CONTROL_BUTTON_HEIGHT = 48;
+
 export function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
   return StyleSheet.create({
     container: {
@@ -93,25 +97,19 @@ export function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       alignItems: "center",
     },
     copyButton: {
-      height: 48,
-      minWidth: 64,
+      width: CONTROL_BUTTON_WIDTH,
+      height: CONTROL_BUTTON_HEIGHT,
       marginLeft: 8,
-      paddingHorizontal: 12,
       justifyContent: "center",
       alignItems: "center",
       borderRadius: theme.radii.control,
       backgroundColor: theme.accent,
     },
-    copyButtonText: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: theme.accentText,
-    },
     bumpButton: {
       position: "absolute",
       right: 0,
-      height: 48,
-      minWidth: 50,
+      width: CONTROL_BUTTON_WIDTH,
+      height: CONTROL_BUTTON_HEIGHT,
       justifyContent: "center",
       alignItems: "center",
       borderRadius: theme.radii.control,
@@ -134,8 +132,8 @@ export function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
     toggleButton: {
       position: "absolute",
       right: 0,
-      height: 48,
-      width: 50,
+      height: CONTROL_BUTTON_HEIGHT,
+      width: CONTROL_BUTTON_WIDTH,
       justifyContent: "center",
       alignItems: "center",
       backgroundColor: "transparent",
