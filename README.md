@@ -153,18 +153,24 @@ npm run android:release
 
 ### Release notes
 
-Google Play release history lives in `fastlane/release-notes/<locale>.md` (locales: en-US,
+Google Play release notes live in `fastlane/release-notes/<locale>.md` (locales: en-US,
 ru-RU, de-DE). Every user-visible change appends one bullet to each locale file. CI rejects
 pull requests without a new bullet in every locale unless the PR template's explicit
 no-user-visible-changes checkbox is checked.
+
+Google Play allows 500 characters per locale and versionCode, and the workflow publishes
+every bullet added since the previous release tag. CI therefore also rejects any state where
+those unreleased bullets exceed 500 characters in a locale, on pull requests and on pushes to
+main. Consolidate the bullets of the upcoming release instead of appending more.
 
 ### Publishing
 
 Publishing a GitHub release triggers the `release-android` workflow. It builds the commit
 pointed to by the tag and uploads the AAB to the production track on Google Play as a Draft:
 
-1. `scripts/release-notes.js` collects bullets added to each locale file since the previous
-   release tag and excludes text already recorded in the checked-in Play changelog history;
+1. `scripts/release-notes.js` collects bullets added to each locale file since the newest tag
+   other than the one being released, excludes text already recorded in the checked-in Play
+   changelog history, and fails when a locale exceeds Google Play's 500 characters;
 2. the signed AAB is built and validated with bundletool;
 3. fastlane uploads the AAB as a Play Draft, together with the R8 mapping when one exists. If no
    new notes exist, changelog upload is explicitly skipped so a stale `default.txt` cannot be reused.
