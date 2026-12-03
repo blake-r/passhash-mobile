@@ -16,7 +16,12 @@ import {
   LengthSliderRow,
   SiteHintsDropdown,
 } from "../components";
-import { useAppStore, GeneratorSettings, generatorSettingsToCodes } from "../state/app-store";
+import {
+  useAppStore,
+  GeneratorSettings,
+  generatorSettingsToCodes,
+  keeperSettingsToGenerator,
+} from "../state/app-store";
 import { useTheme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
 import { areSettingsCompatible } from "../utils/keeper";
@@ -65,6 +70,9 @@ function GeneratorScreen(): React.JSX.Element {
   const persistSettings = useAppStore((state) => state.persistSettings);
   const storeSiteTag = useAppStore((state) => state.storeSiteTag);
   const updateSavedSettings = useAppStore((state) => state.updateSavedSettings);
+  const pendingEdit = useAppStore((state) => state.pendingEdit);
+  const consumePendingEdit = useAppStore((state) => state.consumePendingEdit);
+  const applyGeneratorSettings = useAppStore((state) => state.applyGeneratorSettings);
 
   const keeperWritable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
 
@@ -82,6 +90,23 @@ function GeneratorScreen(): React.JSX.Element {
   const showStatus = useCallback((text: string, color: string) => {
     setStatusMsg({ text, color });
   }, []);
+
+  // A keeper row opened for editing arrives as a store request rather than as navigation
+  // params, so the handoff is consumed exactly once and a stale one cannot replay.
+  useEffect((): void => {
+    if (!pendingEdit) {
+      return;
+    }
+    const request = consumePendingEdit();
+    if (!request) {
+      return;
+    }
+    setSiteTag(request.tag);
+    setHashWord("");
+    setHintsOpen(false);
+    applyGeneratorSettings(keeperSettingsToGenerator(request.settings, useAppStore.getState().settings));
+    showStatus(t("generator.keeper.editLoaded", { tag: request.tag }), theme.status.info);
+  }, [pendingEdit, consumePendingEdit, applyGeneratorSettings, showStatus, t, theme]);
 
   // Clear master key timer
   const clearMasterKeyTimer = useCallback(() => {
@@ -330,32 +355,18 @@ function GeneratorScreen(): React.JSX.Element {
 
       // Apply saved settings if available
       if (keepObj.settings) {
-        const newDigits = keepObj.settings.digits ?? digits;
-        const newPunctuation = keepObj.settings.punctuation ?? punctuation;
-        const newMixedCase = keepObj.settings.mixedCase ?? mixedCase;
-        const newNoSpecial =
-          keepObj.settings.special !== null && keepObj.settings.special !== undefined
-            ? !keepObj.settings.special
-            : noSpecial;
-        const newDigitsOnly = keepObj.settings.digitsOnly ?? digitsOnly;
-        const newPasswordLength = keepObj.settings.length ?? passwordLength;
-
-        setSetting("digits", newDigits);
-        setSetting("punctuation", newPunctuation);
-        setSetting("mixedCase", newMixedCase);
-        setSetting("noSpecial", newNoSpecial);
-        setSetting("digitsOnly", newDigitsOnly);
-        setSetting("passwordLength", newPasswordLength);
+        const next = keeperSettingsToGenerator(keepObj.settings, settings);
+        applyGeneratorSettings(next);
 
         if (masterKey.length > 0) {
           generateHash(
             {
-              digits: newDigits,
-              punctuation: newPunctuation,
-              mixedCase: newMixedCase,
-              noSpecial: newNoSpecial,
-              digitsOnly: newDigitsOnly,
-              passwordLength: newPasswordLength,
+              digits: next.digits,
+              punctuation: next.punctuation,
+              mixedCase: next.mixedCase,
+              noSpecial: next.noSpecial,
+              digitsOnly: next.digitsOnly,
+              passwordLength: next.passwordLength,
             },
             tagStr,
           );
@@ -366,7 +377,7 @@ function GeneratorScreen(): React.JSX.Element {
         }
       }
     },
-    [masterKey, generateHash, digits, punctuation, mixedCase, noSpecial, digitsOnly, passwordLength, setSetting],
+    [masterKey, generateHash, settings, applyGeneratorSettings],
   );
 
   const handleSaveSettings = useCallback((): void => {
@@ -390,8 +401,10 @@ function GeneratorScreen(): React.JSX.Element {
   // The store blocks a write only when the settings are incompatible, so the
   // prompt has to use the same predicate: a wildcard entry is filled silently
   // on the next Generate and never needs a decision.
+  // No password is required first: an entry opened from Keeper is edited here, and the
+  // save has to be reachable before the user generates anything.
   const storedSettingsDiffer = storedEntry !== undefined && !areSettingsCompatible(storedEntry.settings, currentCodes);
-  const showKeeperUpdate = keeperWritable && hashWord.length > 0 && storedSettingsDiffer;
+  const showKeeperUpdate = keeperWritable && storedSettingsDiffer;
   const differingFieldLabels =
     storedEntry === undefined
       ? []

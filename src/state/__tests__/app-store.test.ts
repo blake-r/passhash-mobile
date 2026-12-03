@@ -1,4 +1,4 @@
-import { generatorSettingsToCodes, useAppStore } from "../app-store";
+import { generatorSettingsToCodes, keeperSettingsToGenerator, useAppStore } from "../app-store";
 
 import type { KeepObj, KeeperSettings } from "../../utils/keeper";
 
@@ -133,5 +133,105 @@ describe("storeSiteTag write policy", () => {
     const outcome = useAppStore.getState().storeSiteTag("bank:2", currentCodes);
     expect(outcome).toEqual({ kind: "unchanged" });
     expect(useAppStore.getState().keeperData.has("bank")).toBe(true);
+  });
+});
+
+const wildcard: KeeperSettings = {
+  digits: null,
+  punctuation: null,
+  mixedCase: null,
+  special: null,
+  digitsOnly: null,
+  length: null,
+};
+
+const fallback = {
+  digits: false,
+  punctuation: false,
+  mixedCase: false,
+  noSpecial: true,
+  digitsOnly: true,
+  passwordLength: 20,
+};
+
+describe("keeperSettingsToGenerator", () => {
+  it("keeps the current generator value wherever the entry pins nothing", () => {
+    expect(keeperSettingsToGenerator(wildcard, fallback)).toEqual(fallback);
+  });
+
+  it("inverts the stored special restriction instead of copying it", () => {
+    expect(keeperSettingsToGenerator({ ...currentCodes, special: false }, fallback).noSpecial).toBe(true);
+    expect(keeperSettingsToGenerator({ ...currentCodes, special: true }, fallback).noSpecial).toBe(false);
+  });
+
+  it("round-trips through generatorSettingsToCodes", () => {
+    const settings = {
+      digits: false,
+      punctuation: true,
+      mixedCase: false,
+      noSpecial: true,
+      digitsOnly: false,
+      passwordLength: 14,
+    };
+    expect(keeperSettingsToGenerator(generatorSettingsToCodes(settings), fallback)).toEqual(settings);
+  });
+});
+
+describe("keeper edit handoff", () => {
+  it("hands a stored entry over once and clears the request", () => {
+    useAppStore.setState({ keeperData: new Map([["google", entry(currentCodes)]]) });
+
+    expect(useAppStore.getState().requestKeeperEdit("google:2")).toBe(true);
+    expect(useAppStore.getState().pendingEdit).toEqual({ tag: "google", settings: currentCodes });
+    expect(useAppStore.getState().consumePendingEdit()).toEqual({ tag: "google", settings: currentCodes });
+    expect(useAppStore.getState().pendingEdit).toBeNull();
+    expect(useAppStore.getState().consumePendingEdit()).toBeNull();
+  });
+
+  it("refuses a tag keeper does not hold", () => {
+    expect(useAppStore.getState().requestKeeperEdit("nowhere")).toBe(false);
+    expect(useAppStore.getState().pendingEdit).toBeNull();
+  });
+});
+
+describe("keeper entry deletion", () => {
+  it("removes the entry, persists the remainder and returns it for undo", async () => {
+    const kept = entry(currentCodes);
+    useAppStore.setState({
+      keeperData: new Map<string, KeepObj>([
+        ["google", kept],
+        ["bank", { tag: "bank", ver: NaN, settings: { ...currentCodes, length: 12 } }],
+      ]),
+    });
+
+    const removed = await useAppStore.getState().removeKeeperEntry("google");
+
+    expect(removed).toEqual(kept);
+    expect(useAppStore.getState().keeperData.has("google")).toBe(false);
+    expect(storage.writeKeeper).toHaveBeenCalledWith("bank=DPMSo12", "overwrite");
+  });
+
+  it("reports failure instead of pretending the entry is gone", async () => {
+    storage.writeKeeper.mockResolvedValueOnce({ ok: false });
+    useAppStore.setState({ keeperData: new Map([["google", entry(currentCodes)]]) });
+
+    expect(await useAppStore.getState().removeKeeperEntry("google")).toBeNull();
+    expect(storage.writeKeeper).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to delete while keeper cannot be read", async () => {
+    useAppStore.setState({ keeperStatus: "key-lost", keeperData: new Map([["google", entry(currentCodes)]]) });
+
+    expect(await useAppStore.getState().removeKeeperEntry("google")).toBeNull();
+    expect(storage.writeKeeper).not.toHaveBeenCalled();
+  });
+
+  it("puts a deleted entry back", async () => {
+    const kept = entry(currentCodes);
+    useAppStore.setState({ keeperData: new Map() });
+
+    expect(await useAppStore.getState().restoreKeeperEntry(kept)).toBe(true);
+    expect(useAppStore.getState().keeperData.get("google")).toEqual(kept);
+    expect(storage.writeKeeper).toHaveBeenCalledWith("google=DPMSo8", "overwrite");
   });
 });

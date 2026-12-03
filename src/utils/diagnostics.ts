@@ -16,6 +16,8 @@ export type CounterKey =
   | "keeper.recover.legacyFile"
   | "keeper.recover.quarantine"
   | "keeper.write.blockedByStatus"
+  | "keeper.entry.deleted"
+  | "keeper.entry.restored"
   | "keeper.sweep.checked"
   | "quarantine.evicted";
 

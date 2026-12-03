@@ -233,6 +233,42 @@ export function filterEntries(query: string, data: Map<string, KeepObj>): KeepOb
   return sorted.filter((keepObj) => toString(keepObj).toLowerCase().includes(needle));
 }
 
+/** Width of the delete affordance that a leftward drag uncovers behind a row. */
+export const SWIPE_DELETE_WIDTH = 76;
+
+/** Horizontal travel that turns a touch into a swipe instead of a tap. */
+export const SWIPE_CLAIM_DISTANCE = 8;
+
+/** Share of the row width a drag must cover before release deletes the entry. */
+export const SWIPE_DELETE_RATIO = 0.5;
+
+export type SwipeOutcome = "delete" | "reveal" | "closed";
+
+/**
+ * Travel needed to delete on release. Half the row keeps the gesture deliberate, the
+ * doubled affordance width keeps it reachable on a narrow row, and the row width caps
+ * both so a short row can never ask for a drag longer than itself.
+ */
+export function swipeDeleteThreshold(rowWidth: number): number {
+  return Math.min(rowWidth, Math.max(SWIPE_DELETE_WIDTH * 2, rowWidth * SWIPE_DELETE_RATIO));
+}
+
+/**
+ * What a released drag means. Pure so the thresholds can be asserted without a gesture:
+ * a row that deletes too early loses data, one that never deletes makes the affordance
+ * a lie.
+ */
+export function resolveSwipeOutcome(offsetX: number, rowWidth: number): SwipeOutcome {
+  const dragged = Math.max(0, -offsetX);
+  if (dragged >= swipeDeleteThreshold(rowWidth)) {
+    return "delete";
+  }
+  if (dragged >= SWIPE_DELETE_WIDTH / 2) {
+    return "reveal";
+  }
+  return "closed";
+}
+
 /**
  * Fields where the stored entry pins a value that differs from the current generator
  * settings. Null means "any", so it never counts as a difference.

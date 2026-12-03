@@ -65,7 +65,8 @@
       "updateSettings": "Gespeicherte Einstellungen aktualisieren",
       "settingsUpdated": "Gespeicherte Einstellungen aktualisiert",
       "settingsUpdateFailed": "Gespeicherte Einstellungen konnten nicht aktualisiert werden",
-      "differingFields": "Abweichend: {{fields}}"
+      "differingFields": "Abweichend: {{fields}}",
+      "editLoaded": "Gespeicherte Einstellungen für {{tag}} werden bearbeitet"
     }
   },
   "keeper": {
@@ -151,6 +152,20 @@
     "legendToggle": "Was bedeuten diese Symbole?",
     "legendSymbols": "0-9 Ziffern · !@# Sonderzeichen · Aa Groß- und Kleinschreibung · A-Za-z keine Sonderzeichen · 123 nur Ziffern · Zahl Länge · * beliebiger Wert · - ausgeschaltet",
     "openFieldsNote": "Offen gelassene Felder werden beim nächsten Erzeugen für diese Seite aus Ihren aktuellen Einstellungen gefüllt.",
+    "legendActions": "Tippen öffnet die Einstellungen der Zeile im Generator · nach links wischen löscht · langes Drücken bietet beides",
+    "row": {
+      "hint": "Öffnet diesen Eintrag im Generator. Nach links wischen zum Löschen.",
+      "openInGenerator": "Im Generator öffnen",
+      "delete": "Eintrag löschen",
+      "deleteLabel": "{{tag}} löschen"
+    },
+    "delete": {
+      "done": "Gelöscht: {{tag}}",
+      "undo": "Rückgängig",
+      "undone": "{{tag}} wiederhergestellt",
+      "undoFailed": "Der Eintrag konnte nicht wiederhergestellt werden",
+      "failed": "Der Eintrag konnte nicht gelöscht werden"
+    },
     "filterPlaceholder": "Tags filtern",
     "filteredCount": "{{matched}} / {{total}} angezeigt",
     "showRawData": "Rohdaten anzeigen",

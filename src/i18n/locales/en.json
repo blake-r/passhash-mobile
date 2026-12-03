@@ -65,7 +65,8 @@
       "updateSettings": "Update saved settings",
       "settingsUpdated": "Saved settings updated",
       "settingsUpdateFailed": "Could not update saved settings",
-      "differingFields": "Differs in: {{fields}}"
+      "differingFields": "Differs in: {{fields}}",
+      "editLoaded": "Editing saved settings for {{tag}}"
     }
   },
   "keeper": {
@@ -151,6 +152,20 @@
     "legendToggle": "What do these symbols mean?",
     "legendSymbols": "0-9 digits · !@# punctuation · Aa mixed case · A-Za-z no special characters · 123 digits only · number length · * any value · - switched off",
     "openFieldsNote": "Fields left open are filled from your current settings the next time you generate for that site.",
+    "legendActions": "Tap a row to open its settings in Generator · swipe left to delete · long press for both",
+    "row": {
+      "hint": "Opens this entry in Generator. Swipe left to delete.",
+      "openInGenerator": "Open in Generator",
+      "delete": "Delete entry",
+      "deleteLabel": "Delete {{tag}}"
+    },
+    "delete": {
+      "done": "Deleted {{tag}}",
+      "undo": "Undo",
+      "undone": "{{tag}} restored",
+      "undoFailed": "Could not restore the entry",
+      "failed": "Could not delete the entry"
+    },
     "filterPlaceholder": "Filter tags",
     "filteredCount": "{{matched}} / {{total}} shown",
     "showRawData": "Show raw data",

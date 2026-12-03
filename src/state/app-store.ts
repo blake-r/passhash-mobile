@@ -48,6 +48,12 @@ export type StoreSiteTagOutcome =
   | { kind: "conflict" }
   | { kind: "blocked"; status: KeeperStatus };
 
+/** A keeper entry handed to the Generator for editing. */
+export interface KeeperEditRequest {
+  tag: string;
+  settings: KeeperSettings;
+}
+
 export interface LoadedPayload {
   settings: GeneratorSettings;
   themePreference: StoredThemePreference;
@@ -65,15 +71,22 @@ interface AppState {
   legacySweep: LegacySweep;
   quarantine: QuarantineEntry[];
   themePreference: StoredThemePreference;
+  /** Entry the Keeper screen asked the Generator to open; cleared once consumed. */
+  pendingEdit: KeeperEditRequest | null;
 
   initialize: () => Promise<void>;
   applyLoadedPayload: (payload: LoadedPayload) => void;
   retryKeeperLoad: () => Promise<void>;
   refreshAfterBlockedWrite: () => Promise<void>;
   setSetting: <K extends SettingField>(field: K, value: GeneratorSettings[K]) => void;
+  applyGeneratorSettings: (settings: GeneratorSettings) => void;
   persistSettings: () => Promise<void>;
   storeSiteTag: (siteTag: string, settings: KeeperSettings) => StoreSiteTagOutcome;
   updateSavedSettings: (siteTag: string) => Promise<boolean>;
+  requestKeeperEdit: (tag: string) => boolean;
+  consumePendingEdit: () => KeeperEditRequest | null;
+  removeKeeperEntry: (tag: string) => Promise<KeepObj | null>;
+  restoreKeeperEntry: (keepObj: KeepObj) => Promise<boolean>;
   importKeeperText: (keeperText: string) => Promise<boolean>;
   discardKeeper: () => Promise<boolean>;
   recoverFromLegacy: () => Promise<string[]>;
@@ -103,6 +116,22 @@ export function generatorSettingsToCodes(settings: GeneratorSettings): KeeperSet
   };
 }
 
+/**
+ * The inverse of `generatorSettingsToCodes`, with the stored entry winning only where it
+ * pins a value. A null field is "any", so the current generator value stays instead of
+ * being reset to a default the user never chose.
+ */
+export function keeperSettingsToGenerator(stored: KeeperSettings, fallback: GeneratorSettings): GeneratorSettings {
+  return {
+    digits: stored.digits ?? fallback.digits,
+    punctuation: stored.punctuation ?? fallback.punctuation,
+    mixedCase: stored.mixedCase ?? fallback.mixedCase,
+    noSpecial: stored.special === null || stored.special === undefined ? fallback.noSpecial : !stored.special,
+    digitsOnly: stored.digitsOnly ?? fallback.digitsOnly,
+    passwordLength: stored.length ?? fallback.passwordLength,
+  };
+}
+
 function isReadable(status: KeeperStatus): boolean {
   return status === "ok" || status === "legacy-plaintext";
 }
@@ -124,6 +153,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   legacySweep: { kind: "none" },
   quarantine: [],
   themePreference: "system",
+  pendingEdit: null,
 
   initialize: async (): Promise<void> => {
     const stored = await loadGeneratorSettings();
@@ -177,6 +207,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ settings: { ...state.settings, [field]: value } }));
   },
 
+  applyGeneratorSettings: (settings): void => {
+    set({ settings: { ...settings } });
+  },
+
   persistSettings: async (): Promise<void> => {
     const { settings } = get();
     await saveSettings(settings);
@@ -227,6 +261,66 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!result.ok) {
       return false;
     }
+    set({ keeperData: next });
+    return true;
+  },
+
+  requestKeeperEdit: (tag): boolean => {
+    const keepObj = get().keeperData.get(createSiteObj(tag).tag);
+    if (!keepObj) {
+      return false;
+    }
+    set({ pendingEdit: { tag: createSiteObj(tag).tag, settings: keepObj.settings } });
+    return true;
+  },
+
+  consumePendingEdit: (): KeeperEditRequest | null => {
+    const request = get().pendingEdit;
+    if (request) {
+      set({ pendingEdit: null });
+    }
+    return request;
+  },
+
+  removeKeeperEntry: async (tag): Promise<KeepObj | null> => {
+    const state = get();
+    if (!isReadable(state.keeperStatus)) {
+      incrementCounter("keeper.write.blockedByStatus");
+      return null;
+    }
+    const key = createSiteObj(tag).tag;
+    const removed = state.keeperData.get(key);
+    if (!removed) {
+      return null;
+    }
+    const next = new Map(state.keeperData);
+    next.delete(key);
+    // Deletion replaces existing data, so it quarantines the previous keeper first and
+    // keeps the same durable undo path as every other overwrite.
+    const result = await writeKeeper(serializeKeeperData(next), "overwrite");
+    if (!result.ok) {
+      await get().refreshAfterBlockedWrite();
+      return null;
+    }
+    incrementCounter("keeper.entry.deleted");
+    set({ keeperData: next });
+    return removed;
+  },
+
+  restoreKeeperEntry: async (keepObj): Promise<boolean> => {
+    const state = get();
+    if (!isReadable(state.keeperStatus)) {
+      incrementCounter("keeper.write.blockedByStatus");
+      return false;
+    }
+    const next = new Map(state.keeperData);
+    next.set(keepObj.tag, keepObj);
+    const result = await writeKeeper(serializeKeeperData(next), "overwrite");
+    if (!result.ok) {
+      await get().refreshAfterBlockedWrite();
+      return false;
+    }
+    incrementCounter("keeper.entry.restored");
     set({ keeperData: next });
     return true;
   },
