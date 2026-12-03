@@ -19,7 +19,6 @@ jobs:
           cache: npm
 
       - name: Validate Google Play release notes
-        if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-play-release-notes.js

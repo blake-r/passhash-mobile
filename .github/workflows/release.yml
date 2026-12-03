@@ -111,36 +111,15 @@ jobs:
             https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$AAB"
 
-      - name: Resolve base release tag
-        id: base
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CURRENT_TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: |
-          BASE_TAG=""
-          for tag in $(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName'); do
-            [ "$tag" = "$CURRENT_TAG" ] && continue
-            if git merge-base --is-ancestor "refs/tags/$tag" HEAD; then
-              BASE_TAG="$tag"
-              break
-            fi
-          done
-          echo "base_tag=$BASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "Base tag: ${BASE_TAG:-none (first release)}"
-
       - name: Generate Play changelogs for this versionCode
         id: notes
         env:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          BASE_TAG: ${{ steps.base.outputs.base_tag }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
-          # The current tag is already published and reachable from HEAD, so the base
-          # tag has to be passed explicitly instead of letting the script pick one.
-          if [ -n "$BASE_TAG" ]; then
-            node scripts/release-notes.js --version-code "$VERSION_CODE" --base-tag "$BASE_TAG"
-          else
-            node scripts/release-notes.js --version-code "$VERSION_CODE" --no-base
-          fi
+          # The tag being released is reachable from HEAD, so it cannot be its own base;
+          # the script picks the newest ancestor tag other than it.
+          node scripts/release-notes.js --version-code "$VERSION_CODE" --tag "$VERSION_NAME"
 
       - name: Set up Ruby and fastlane
         uses: ruby/setup-ruby@v1

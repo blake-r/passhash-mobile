@@ -2,24 +2,13 @@ const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
+const { MAX_LENGTH, changelogText, latestAncestorTag, locales, pending, textLength } = require("./play-release-notes");
+
 const ROOT = path.join(__dirname, "..");
-const NOTES_DIR = path.join(ROOT, "fastlane/release-notes");
-const METADATA_DIR = path.join(ROOT, "fastlane/metadata/android");
-const MAX_LENGTH = 500;
-const BULLET = /^[-*]\s+(.+)$/;
 const VALUE_FLAGS = ["--version-code", "--base-tag", "--tag", "--body-out"];
 
 function git(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
-}
-
-function gitSucceeds(args) {
-  try {
-    execFileSync("git", args, { cwd: ROOT, stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function parseArgs(argv) {
@@ -62,53 +51,6 @@ function parseArgs(argv) {
   return args;
 }
 
-function readBullets(file) {
-  const bullets = [];
-  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-    const match = BULLET.exec(line.trim());
-    if (!match) continue;
-    const text = match[1].trim();
-    if (!bullets.includes(text)) bullets.push(text);
-  }
-  return bullets;
-}
-
-function previouslyPublished(locale) {
-  const changelogDir = path.join(METADATA_DIR, locale, "changelogs");
-  if (!fs.existsSync(changelogDir)) return new Set();
-  const bullets = new Set();
-  for (const name of fs.readdirSync(changelogDir)) {
-    if (!/^\d+\.txt$/.test(name)) continue;
-    for (const bullet of readBullets(path.join(changelogDir, name))) bullets.add(bullet);
-  }
-  return bullets;
-}
-
-function addedSince(file, baseTag) {
-  const relative = path.relative(ROOT, file).split(path.sep).join("/");
-  const diff = git(["diff", "--unified=0", `${baseTag}..HEAD`, "--", relative]);
-  const added = new Set();
-  for (const line of diff.split("\n")) {
-    if (!line.startsWith("+") || line.startsWith("+++")) continue;
-    const match = BULLET.exec(line.slice(1).trim());
-    if (match) added.add(match[1].trim());
-  }
-  return added;
-}
-
-function latestAncestorTag() {
-  let tags;
-  try {
-    tags = git(["tag", "--list", "--sort=-creatordate"]).split("\n").filter(Boolean);
-  } catch {
-    return "";
-  }
-  for (const tag of tags) {
-    if (gitSucceeds(["merge-base", "--is-ancestor", tag, "HEAD"])) return tag;
-  }
-  return "";
-}
-
 function setWorkflowOutput(name, value) {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
 }
@@ -137,7 +79,7 @@ function buildBody({ tag, baseTag, versionCode, results }) {
     parts.push(`**Full Changelog**: https://github.com/${slug}/compare/${baseTag}...${tag}`, "");
   }
   if (versionCode) {
-    // Publishing this GitHub release triggers publish-play.yml, which reads the
+    // Publishing this GitHub release triggers release-android.yml, which reads the
     // versionCode from here instead of guessing it from the tag.
     parts.push(`<!-- play-version-code: ${versionCode} -->`, "");
   }
@@ -146,40 +88,31 @@ function buildBody({ tag, baseTag, versionCode, results }) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (!fs.existsSync(NOTES_DIR)) {
-    throw new Error(`Missing ${path.relative(ROOT, NOTES_DIR)}`);
+  if (!fs.existsSync(path.join(ROOT, "fastlane/release-notes"))) {
+    throw new Error("Missing fastlane/release-notes");
   }
 
-  const locales = fs
-    .readdirSync(NOTES_DIR)
-    .filter((name) => name.endsWith(".md"))
-    .map((name) => name.slice(0, -3))
-    .sort();
-  if (locales.length === 0) {
-    throw new Error(`No locale files in ${path.relative(ROOT, NOTES_DIR)}`);
+  const allLocales = locales();
+  if (allLocales.length === 0) {
+    throw new Error("No locale files in fastlane/release-notes");
   }
 
-  const baseTag = args.baseTag === undefined ? latestAncestorTag() : args.baseTag;
+  // The tag being released is already reachable from HEAD, so it cannot serve as its
+  // own base; the newest ancestor tag other than it is the previous release.
+  const baseTag = args.baseTag === undefined ? latestAncestorTag(args.tag) : args.baseTag;
   const results = [];
   const emptyLocales = [];
   const problems = [];
 
-  for (const locale of locales) {
+  for (const locale of allLocales) {
     if (!/^[a-z]{2}-[A-Z]{2}$/.test(locale)) {
       problems.push(`${locale}: not a Google Play locale code (expected e.g. en-US)`);
       continue;
     }
 
-    const source = path.join(NOTES_DIR, `${locale}.md`);
     let bullets;
     try {
-      bullets = readBullets(source);
-      if (baseTag) {
-        const added = addedSince(source, baseTag);
-        bullets = bullets.filter((bullet) => added.has(bullet));
-      }
-      const published = previouslyPublished(locale);
-      bullets = bullets.filter((bullet) => !published.has(bullet));
+      bullets = pending(locale, baseTag);
     } catch (error) {
       problems.push(`${locale}: ${error.message}`);
       continue;
@@ -190,10 +123,13 @@ function main() {
       continue;
     }
 
-    const text = bullets.map((bullet) => `- ${bullet}`).join("\n");
-    const length = [...text].length;
+    const text = changelogText(bullets);
+    const length = textLength(text);
     if (length > MAX_LENGTH) {
-      problems.push(`${locale}: ${length} characters, Google Play allows ${MAX_LENGTH}`);
+      problems.push(
+        `${locale}: ${length} characters, Google Play allows ${MAX_LENGTH}; ` +
+          `consolidate the bullets added since ${baseTag || "the first release"}`,
+      );
       continue;
     }
 
@@ -201,14 +137,13 @@ function main() {
       locale,
       text,
       length,
-      changelogDir: path.join(METADATA_DIR, locale, "changelogs"),
-      source,
+      changelogDir: path.join(ROOT, "fastlane/metadata/android", locale, "changelogs"),
     });
   }
 
-  if (results.length === 0 && emptyLocales.length === locales.length && problems.length === 0) {
+  if (results.length === 0 && emptyLocales.length === allLocales.length && problems.length === 0) {
     setWorkflowOutput("has_notes", "false");
-    console.log(`No unpublished Google Play release notes for ${locales.join(", ")}; changelogs skipped.`);
+    console.log(`No unpublished Google Play release notes for ${allLocales.join(", ")}; changelogs skipped.`);
     console.log(`base tag: ${baseTag || "(none)"}`);
     return;
   }
@@ -246,5 +181,3 @@ function main() {
 }
 
 if (require.main === module) main();
-
-module.exports = { readBullets };
