@@ -18,3 +18,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Keeper warns when saved settings cannot be opened and can recover them.
 - Screen readers describe settings in words; light theme contrast is improved.
 - Keeper entries open in the Generator for editing; swipe left deletes one, with undo.
+- Keeper keeps dated backups you can restore, and import asks for an export first.
