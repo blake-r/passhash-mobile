@@ -27,7 +27,8 @@
     },
     "password": {
       "label": "Passwort",
-      "copied": "Passwort-Hash in Zwischenablage kopiert"
+      "copied": "Passwort-Hash in Zwischenablage kopiert",
+      "copyFailed": "Zwischenablage nicht verfügbar, Passwort zum Kopieren markieren"
     },
     "buttons": {
       "bump": "Erhöhen",

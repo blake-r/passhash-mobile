@@ -166,8 +166,8 @@ pointed to by the tag and uploads the AAB to the production track on Google Play
 1. `scripts/release-notes.js` collects bullets added to each locale file since the previous
    release tag and excludes text already recorded in the checked-in Play changelog history;
 2. the signed AAB is built and validated with bundletool;
-3. fastlane uploads the AAB and R8 mapping as a Play Draft. If no new notes exist, changelog
-   upload is explicitly skipped so a stale `default.txt` cannot be reused.
+3. fastlane uploads the AAB as a Play Draft, together with the R8 mapping when one exists. If no
+   new notes exist, changelog upload is explicitly skipped so a stale `default.txt` cannot be reused.
 
 The version comes from the tag: `versionName` is the tag itself and `versionCode` is
 `commitDate × 1000 + commitCount % 1000`, computed from the tagged commit. Re-running an

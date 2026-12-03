@@ -18,3 +18,5 @@ Keep lines short and written for users — no file names or internal refactors.
 - Every saved site now shows its pinned settings as a fixed row of symbols, with a short legend and a filter for long lists.
 - Screen readers now describe each saved site's settings in plain words instead of symbol names.
 - Legend links and the active tab label are easier to read in the light theme; unset settings show a centered marker so the symbol row stays even.
+- Saved sites and their hints load again: the previous build could not open the encrypted keeper.
+- The generated password is copied again, and the password field can be selected and copied by hand.

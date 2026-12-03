@@ -27,7 +27,8 @@
     },
     "password": {
       "label": "Password",
-      "copied": "Password hash copied into clipboard"
+      "copied": "Password hash copied into clipboard",
+      "copyFailed": "Clipboard is unavailable, select the password to copy it"
     },
     "buttons": {
       "bump": "Bump",
