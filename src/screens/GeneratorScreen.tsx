@@ -102,10 +102,26 @@ function GeneratorScreen(): React.JSX.Element {
 
   // Copy to clipboard when hash word changes (clipboard is auto-cleared after 30s)
   useEffect(() => {
-    if (hashWord.length > 0) {
-      copyWithAutoClear(hashWord);
-      showStatus(t("generator.password.copied"), theme.status.success);
+    if (hashWord.length === 0) {
+      return;
     }
+    let cancelled = false;
+    copyWithAutoClear(hashWord).then(
+      (): void => {
+        if (!cancelled) {
+          showStatus(t("generator.password.copied"), theme.status.success);
+        }
+      },
+      (error: unknown): void => {
+        console.error("Clipboard copy failed:", error);
+        if (!cancelled) {
+          showStatus(t("generator.password.copyFailed"), theme.status.warning);
+        }
+      },
+    );
+    return (): void => {
+      cancelled = true;
+    };
   }, [hashWord, showStatus, t, theme]);
 
   // Clear secrets immediately when the app is backgrounded
@@ -495,11 +511,11 @@ function GeneratorScreen(): React.JSX.Element {
               <TextInput
                 style={[styles.textInput, styles.passwordOutput]}
                 value={hashWord}
-                readOnly={true}
+                showSoftInputOnFocus={false}
                 selectTextOnFocus
                 accessibilityLabel={t("generator.password.label")}
                 accessibilityRole="text"
-                accessibilityHint="Generated password, already copied to clipboard"
+                accessibilityHint="Generated password, select it to copy"
                 testID="password-output"
               />
             ) : (

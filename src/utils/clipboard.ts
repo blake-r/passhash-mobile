@@ -13,7 +13,9 @@ export async function copyWithAutoClear(text: string): Promise<void> {
     clearTimeout(clearTimer);
   }
   clearTimer = setTimeout(() => {
-    Clipboard.setStringAsync("");
+    Clipboard.setStringAsync("").catch((error: unknown) => {
+      console.error("Clipboard clear failed:", error);
+    });
     clearTimer = null;
   }, CLIPBOARD_CLEAR_TIMEOUT);
 }

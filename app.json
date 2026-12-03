@@ -35,15 +35,12 @@
       "./plugins/withReleaseSigning.js",
       "./plugins/withAndroidIcon.js",
       "./plugins/withOptionalPortraitFeature.js",
-      "./plugins/withR8Optimization.js",
       "expo-secure-store",
       [
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 26,
-            "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "minSdkVersion": 26
           }
         }
       ]
