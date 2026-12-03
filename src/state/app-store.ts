@@ -15,6 +15,15 @@ import {
   upsertSiteTag,
 } from "../utils/keeper";
 import {
+  deleteKeeperBackup,
+  getLastKeeperChangeAt,
+  getLastKeeperExportAt,
+  KeeperBackup,
+  listKeeperBackups,
+  readKeeperBackup,
+  recordKeeperExport,
+} from "../utils/keeper-backup";
+import {
   clearPendingLegacy,
   deletePendingLegacyFile,
   evaluateLegacySweep,
@@ -26,12 +35,9 @@ import {
   GeneratorFields,
   KeeperState,
   KeeperStatus,
-  listQuarantine,
   loadGeneratorSettings,
   loadKeeperState,
   loadThemePreference,
-  QuarantineEntry,
-  restoreQuarantine as restoreQuarantineStorage,
   saveSettings,
   saveThemePreference,
   StoredThemePreference,
@@ -69,7 +75,12 @@ interface AppState {
   keeperData: Map<string, KeepObj>;
   keeperStatus: KeeperStatus;
   legacySweep: LegacySweep;
-  quarantine: QuarantineEntry[];
+  /** Durable backups the app wrote itself, newest first. */
+  backups: KeeperBackup[];
+  /** When the user last asked for an export; null when never. */
+  lastExportAt: number | null;
+  /** When keeper content last changed; null when never recorded. */
+  lastChangeAt: number | null;
   themePreference: StoredThemePreference;
   /** Entry the Keeper screen asked the Generator to open; cleared once consumed. */
   pendingEdit: KeeperEditRequest | null;
@@ -91,8 +102,10 @@ interface AppState {
   discardKeeper: () => Promise<boolean>;
   recoverFromLegacy: () => Promise<string[]>;
   keepKeeperOnly: () => Promise<void>;
-  restoreQuarantineEntry: (id: string) => Promise<boolean>;
-  refreshQuarantine: () => Promise<void>;
+  refreshBackups: () => Promise<void>;
+  noteExported: () => Promise<void>;
+  restoreFromBackup: (uri: string) => Promise<boolean>;
+  removeBackup: (uri: string) => Promise<boolean>;
   setThemePreference: (preference: StoredThemePreference) => void;
 }
 
@@ -151,7 +164,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   keeperData: new Map<string, KeepObj>(),
   keeperStatus: "ok",
   legacySweep: { kind: "none" },
-  quarantine: [],
+  backups: [],
+  lastExportAt: null,
+  lastChangeAt: null,
   themePreference: "system",
   pendingEdit: null,
 
@@ -166,9 +181,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       savedSettings: { ...settings },
       keeperData: parseKeeperText(keeperState.text),
       keeperStatus: keeperState.status,
-      quarantine: await listQuarantine(),
       themePreference,
     });
+    await get().refreshBackups();
   },
 
   applyLoadedPayload: ({ settings, themePreference, keeperState, sweep }): void => {
@@ -295,8 +310,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     const next = new Map(state.keeperData);
     next.delete(key);
-    // Deletion replaces existing data, so it quarantines the previous keeper first and
-    // keeps the same durable undo path as every other overwrite.
     const result = await writeKeeper(serializeKeeperData(next), "overwrite");
     if (!result.ok) {
       await get().refreshAfterBlockedWrite();
@@ -304,6 +317,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     incrementCounter("keeper.entry.deleted");
     set({ keeperData: next });
+    await get().refreshBackups();
     return removed;
   },
 
@@ -322,6 +336,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     incrementCounter("keeper.entry.restored");
     set({ keeperData: next });
+    await get().refreshBackups();
     return true;
   },
 
@@ -332,7 +347,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     set({ keeperData: parseKeeperText(keeperText), keeperStatus: "ok", legacySweep: { kind: "none" } });
     clearPendingLegacy();
-    await get().refreshQuarantine();
+    await get().refreshBackups();
     return true;
   },
 
@@ -342,7 +357,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       return false;
     }
     set({ keeperData: new Map<string, KeepObj>(), keeperStatus: "ok", legacySweep: { kind: "none" } });
-    await get().refreshQuarantine();
+    await get().refreshBackups();
     return true;
   },
 
@@ -362,8 +377,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       keeperData: parseKeeperText(merged.text),
       keeperStatus: "ok",
       legacySweep: { kind: "none" },
-      quarantine: await listQuarantine(),
     });
+    await get().refreshBackups();
     await deletePendingLegacyFile();
     return merged.addedTags;
   },
@@ -373,22 +388,38 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ legacySweep: { kind: "none" } });
   },
 
-  restoreQuarantineEntry: async (id): Promise<boolean> => {
-    const restored = await restoreQuarantineStorage(id);
-    if (!restored) {
-      return false;
-    }
-    const keeperState = await loadKeeperState();
-    set({
-      keeperData: parseKeeperText(keeperState.text),
-      keeperStatus: keeperState.status,
-      quarantine: await listQuarantine(),
-      legacySweep: { kind: "none" },
-    });
-    return true;
+  refreshBackups: async (): Promise<void> => {
+    const [backups, lastExportAt, lastChangeAt] = await Promise.all([
+      listKeeperBackups(),
+      getLastKeeperExportAt(),
+      getLastKeeperChangeAt(),
+    ]);
+    set({ backups, lastExportAt, lastChangeAt });
   },
 
-  refreshQuarantine: async (): Promise<void> => {
-    set({ quarantine: await listQuarantine() });
+  noteExported: async (): Promise<void> => {
+    await recordKeeperExport();
+    set({ lastExportAt: await getLastKeeperExportAt() });
+  },
+
+  restoreFromBackup: async (uri): Promise<boolean> => {
+    const text = await readKeeperBackup(uri);
+    if (text === null || text.length === 0) {
+      return false;
+    }
+    const restored = await get().importKeeperText(text);
+    if (restored) {
+      incrementCounter("keeper.backup.restored");
+    }
+    return restored;
+  },
+
+  removeBackup: async (uri): Promise<boolean> => {
+    const removed = await deleteKeeperBackup(uri);
+    if (removed) {
+      incrementCounter("keeper.backup.deleted");
+      await get().refreshBackups();
+    }
+    return removed;
   },
 }));

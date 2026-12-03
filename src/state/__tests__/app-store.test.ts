@@ -13,11 +13,18 @@ jest.mock("../../utils/storage", () => ({
   })),
   loadThemePreference: jest.fn(async () => "system"),
   loadKeeperState: jest.fn(async () => ({ status: "ok", text: "" })),
-  listQuarantine: jest.fn(async () => []),
   saveSettings: jest.fn(async () => undefined),
   saveThemePreference: jest.fn(async () => undefined),
   writeKeeper: jest.fn(async () => ({ ok: true })),
-  restoreQuarantine: jest.fn(async () => true),
+}));
+
+jest.mock("../../utils/keeper-backup", () => ({
+  listKeeperBackups: jest.fn(async () => []),
+  getLastKeeperExportAt: jest.fn(async () => null),
+  getLastKeeperChangeAt: jest.fn(async () => null),
+  recordKeeperExport: jest.fn(async () => undefined),
+  readKeeperBackup: jest.fn(async () => null),
+  deleteKeeperBackup: jest.fn(async () => true),
 }));
 
 const storage = jest.requireMock("../../utils/storage") as {

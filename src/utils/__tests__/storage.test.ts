@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { getLastKeeperChangeAt } from "../keeper-backup";
 import { encryptKeeperData } from "../secure-storage";
-import { KEEPER_DATA_STORAGE_KEY, listQuarantine, loadKeeperState, restoreQuarantine, writeKeeper } from "../storage";
+import { KEEPER_DATA_STORAGE_KEY, loadKeeperState, writeKeeper } from "../storage";
 
 let mockStoredKey: string | null = null;
 
@@ -97,67 +98,24 @@ describe("writeKeeper guard", () => {
   });
 });
 
-describe("quarantine ring", () => {
-  it("keeps the previous ciphertext before a destructive write and restores it", async () => {
-    const original = await seedEncryptedKeeper("google=DpMso8");
+describe("change stamp", () => {
+  it("stamps only content that actually differs from what was read", async () => {
+    await seedEncryptedKeeper("google=DpMso8");
     await loadKeeperState();
+    await expect(getLastKeeperChangeAt()).resolves.toBeNull();
 
-    await writeKeeper("bank=dO16", "import");
+    await writeKeeper("google=DpMso8", "generate");
+    await expect(getLastKeeperChangeAt()).resolves.toBeNull();
 
-    const slots = await listQuarantine();
-    expect(slots).toHaveLength(1);
-    expect(slots[0].intent).toBe("import");
-
-    const restored = await restoreQuarantine(slots[0].id);
-    expect(restored).toBe(true);
-    await expect(AsyncStorage.getItem(KEEPER_DATA_STORAGE_KEY)).resolves.toBe(original);
-
-    // Restoring is itself a destructive write: the state it replaced stays
-    // restorable, so an accidental restore can be undone.
-    const afterRestore = await listQuarantine();
-    expect(afterRestore).toHaveLength(1);
-    expect(afterRestore[0].intent).toBe("overwrite");
-    await expect(restoreQuarantine(afterRestore[0].id)).resolves.toBe(true);
-    await expect(loadKeeperState()).resolves.toEqual({ status: "ok", text: "bank=dO16" });
+    await writeKeeper("google=DpMso8\nbank=dO16", "generate");
+    await expect(getLastKeeperChangeAt()).resolves.not.toBeNull();
   });
 
-  it("quarantines legacy plaintext as ciphertext before restoring over it", async () => {
-    await AsyncStorage.setItem(KEEPER_DATA_STORAGE_KEY, "legacy=D8");
-    await loadKeeperState();
-    await writeKeeper("kept=D8", "import");
-
-    const slots = await listQuarantine();
-    expect(slots).toHaveLength(1);
-
-    // The snapshot of the plaintext state must not be readable without the key.
-    const stored = await AsyncStorage.getItem("@PasswordHasher:Keeper.quarantine.0");
-    expect(stored).not.toBeNull();
-    const parsed = JSON.parse(stored as string) as { envelope: string };
-    expect(parsed.envelope.startsWith("v1:")).toBe(true);
-
-    await expect(restoreQuarantine(slots[0].id)).resolves.toBe(true);
-    await expect(loadKeeperState()).resolves.toEqual({ status: "ok", text: "legacy=D8" });
-  });
-
-  it("does not quarantine non-destructive writes", async () => {
+  it("stamps a write that empties keeper", async () => {
     await seedEncryptedKeeper("google=DpMso8");
     await loadKeeperState();
 
-    await writeKeeper("google=DpMso8\nbank=dO16", "generate");
-    await expect(listQuarantine()).resolves.toHaveLength(0);
-  });
-
-  it("keeps at most three snapshots, newest first", async () => {
-    await seedEncryptedKeeper("a=D8");
-    await loadKeeperState();
-
-    for (const text of ["b=D8", "c=D8", "d=D8"]) {
-      await writeKeeper(text, "overwrite");
-      await loadKeeperState();
-    }
-
-    const slots = await listQuarantine();
-    expect(slots).toHaveLength(3);
-    expect(slots[0].intent).toBe("overwrite");
+    await writeKeeper("", "discard");
+    await expect(getLastKeeperChangeAt()).resolves.not.toBeNull();
   });
 });

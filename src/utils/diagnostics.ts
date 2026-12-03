@@ -14,12 +14,15 @@ export type CounterKey =
   | "keeper.load.keyUnavailable"
   | "keeper.load.keyLost"
   | "keeper.recover.legacyFile"
-  | "keeper.recover.quarantine"
   | "keeper.write.blockedByStatus"
   | "keeper.entry.deleted"
   | "keeper.entry.restored"
   | "keeper.sweep.checked"
-  | "quarantine.evicted";
+  | "keeper.migrate.backupWritten"
+  | "keeper.migrate.backupFailed"
+  | "keeper.migrate.encrypted"
+  | "keeper.backup.restored"
+  | "keeper.backup.deleted";
 
 const STORAGE_KEY = "@PasswordHasher:diagnostics";
 

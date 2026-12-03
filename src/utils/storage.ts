@@ -3,11 +3,12 @@
 //
 // Keeper data has exactly one writer here (`writeKeeper`) so that every path -
 // Generate, import, recovery, discard, Qt migration - passes the same guard and
-// the same quarantine step. Screens never touch the encrypted value directly.
+// the same change stamp. Screens never touch the encrypted value directly.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { incrementCounter } from "./diagnostics";
+import { markKeeperChanged } from "./keeper-backup";
 import {
   decryptKeeperData,
   encryptKeeperData,
@@ -132,9 +133,8 @@ export async function saveSettings(settings: Partial<GeneratorFields>): Promise<
 export async function clearSettings(): Promise<void> {
   try {
     await AsyncStorage.multiRemove(Object.values(SETTINGS_KEYS));
-    await AsyncStorage.multiRemove(quarantineKeys());
     keeperStatus = "ok";
-    quarantineCache = [];
+    lastKnownText = null;
   } catch (error) {
     console.error("Error clearing settings:", error);
   }
@@ -267,6 +267,7 @@ export async function loadKeeperState(): Promise<KeeperState> {
 
   if (!raw) {
     keeperStatus = "ok";
+    lastKnownText = "";
     incrementCounter("keeper.load.ok");
     return { status: "ok", text: "" };
   }
@@ -274,6 +275,7 @@ export async function loadKeeperState(): Promise<KeeperState> {
   if (!isEncryptedEnvelope(raw)) {
     const status: KeeperStatus = isEncryptionAvailable() ? "legacy-plaintext" : "ok";
     keeperStatus = status;
+    lastKnownText = raw;
     incrementCounter(status === "legacy-plaintext" ? "keeper.load.legacyPlaintext" : "keeper.load.ok");
     return { status, text: raw };
   }
@@ -281,159 +283,39 @@ export async function loadKeeperState(): Promise<KeeperState> {
   try {
     const text = await decryptKeeperData(raw);
     keeperStatus = "ok";
+    lastKnownText = text;
     incrementCounter("keeper.load.ok");
     return { status: "ok", text };
   } catch (error) {
     const reason = error instanceof KeeperDecryptError ? error.reason : undefined;
     if (reason === "key-unavailable") {
       keeperStatus = "key-unavailable";
+      lastKnownText = null;
       incrementCounter("keeper.load.keyUnavailable");
       return { status: "key-unavailable", text: "" };
     }
     console.error("Error decrypting keeper data:", error);
     keeperStatus = "key-lost";
+    lastKnownText = null;
     incrementCounter("keeper.load.keyLost");
     return { status: "key-lost", text: "" };
   }
 }
 
 // ---------------------------------------------------------------------------
-// Quarantine ring - ciphertext snapshots taken before destructive writes
+// Write intents
 // ---------------------------------------------------------------------------
 
-const QUARANTINE_PREFIX = "@PasswordHasher:Keeper.quarantine.";
-const QUARANTINE_SLOTS = 3;
-
 export type KeeperWriteIntent = "generate" | "import" | "recover" | "discard" | "migrate" | "overwrite";
-
-/** Intents that replace existing data and therefore quarantine it first. */
-const DESTRUCTIVE_INTENTS: readonly KeeperWriteIntent[] = ["import", "recover", "discard", "migrate", "overwrite"];
 
 /** Intents allowed while the current data cannot be read. */
 const RECOVERY_INTENTS: readonly KeeperWriteIntent[] = ["import", "recover", "discard"];
 
-export interface QuarantineEntry {
-  id: string;
-  intent: KeeperWriteIntent;
-  createdAt: number;
-  envelope: string;
-}
-
-let quarantineCache: QuarantineEntry[] = [];
-
-function quarantineKeys(): string[] {
-  return Array.from({ length: QUARANTINE_SLOTS }, (_, index) => `${QUARANTINE_PREFIX}${index}`);
-}
-
-async function readQuarantineSlots(): Promise<QuarantineEntry[]> {
-  try {
-    const values = await AsyncStorage.multiGet(quarantineKeys());
-    return values
-      .map(([, value]) => {
-        if (!value) {
-          return null;
-        }
-        try {
-          const parsed = JSON.parse(value) as QuarantineEntry;
-          return parsed && typeof parsed.envelope === "string" ? parsed : null;
-        } catch {
-          return null;
-        }
-      })
-      .filter((entry): entry is QuarantineEntry => entry !== null);
-  } catch (error) {
-    console.error("Error reading quarantine slots:", error);
-    return [];
-  }
-}
-
-async function writeQuarantineSlots(entries: QuarantineEntry[]): Promise<void> {
-  const pairs: [string, string][] = [];
-  const emptyKeys: string[] = [];
-  quarantineKeys().forEach((key, index) => {
-    if (entries[index]) {
-      pairs.push([key, JSON.stringify(entries[index])]);
-    } else {
-      emptyKeys.push(key);
-    }
-  });
-  if (pairs.length > 0) {
-    await AsyncStorage.multiSet(pairs);
-  }
-  if (emptyKeys.length > 0) {
-    await AsyncStorage.multiRemove(emptyKeys);
-  }
-  quarantineCache = entries.slice(0, QUARANTINE_SLOTS);
-}
-
-export async function listQuarantine(): Promise<QuarantineEntry[]> {
-  quarantineCache = await readQuarantineSlots();
-  return quarantineCache;
-}
-
-export function getCachedQuarantine(): QuarantineEntry[] {
-  return quarantineCache;
-}
-
-async function pushQuarantine(envelope: string, intentToRecord: KeeperWriteIntent): Promise<void> {
-  const existing = await readQuarantineSlots();
-  if (existing.length >= QUARANTINE_SLOTS) {
-    incrementCounter("quarantine.evicted");
-  }
-  const entry: QuarantineEntry = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    intent: intentToRecord,
-    createdAt: Date.now(),
-    envelope,
-  };
-  await writeQuarantineSlots([entry, ...existing].slice(0, QUARANTINE_SLOTS));
-}
-
-async function quarantineCurrent(intentToRecord: KeeperWriteIntent): Promise<void> {
-  let raw: string | null = null;
-  try {
-    raw = await AsyncStorage.getItem(SETTINGS_KEYS.KEEPER_DATA);
-  } catch (error) {
-    console.error("Error reading keeper data for quarantine:", error);
-    return;
-  }
-  if (!raw) {
-    return;
-  }
-  // Ciphertext is stored verbatim; re-encrypting would change the bytes because
-  // every encryption uses a fresh IV. Legacy plaintext is encrypted first so the
-  // ring never becomes a second unencrypted copy of keeper on disk.
-  const envelope = isEncryptedEnvelope(raw) ? raw : await encryptKeeperData(raw);
-  if (!envelope) {
-    return;
-  }
-  await pushQuarantine(envelope, intentToRecord);
-}
-
-/** Restores a quarantined snapshot verbatim, after proving the key still opens it. */
-export async function restoreQuarantine(id: string): Promise<boolean> {
-  const slots = await readQuarantineSlots();
-  const index = slots.findIndex((entry) => entry.id === id);
-  if (index < 0) {
-    return false;
-  }
-  const entry = slots[index];
-  try {
-    await decryptKeeperData(entry.envelope);
-    // Restoring overwrites live data, so the state being replaced has to become
-    // undoable too - otherwise the undo mechanism is itself irreversible.
-    await quarantineCurrent("overwrite");
-    await AsyncStorage.setItem(SETTINGS_KEYS.KEEPER_DATA, entry.envelope);
-    keeperStatus = "ok";
-    incrementCounter("keeper.recover.quarantine");
-    const remaining = (await readQuarantineSlots()).filter((slot) => slot.id !== id);
-    await writeQuarantineSlots(remaining);
-    return true;
-  } catch (error) {
-    console.error("Error restoring quarantined keeper data:", error);
-    return false;
-  }
-}
+/**
+ * Last plaintext this process wrote or read, used to tell a real change from a
+ * rewrite of identical content: only the former makes an export stale.
+ */
+let lastKnownText: string | null = null;
 
 export interface KeeperWriteResult {
   ok: boolean;
@@ -456,12 +338,14 @@ export async function writeKeeper(text: string, intent: KeeperWriteIntent): Prom
   }
 
   try {
-    if (DESTRUCTIVE_INTENTS.includes(intent)) {
-      await quarantineCurrent(intent);
-    }
     const serialized = await encryptKeeperData(text);
     await AsyncStorage.setItem(SETTINGS_KEYS.KEEPER_DATA, serialized);
     keeperStatus = "ok";
+    const changed = text !== lastKnownText;
+    lastKnownText = text;
+    if (changed) {
+      await markKeeperChanged();
+    }
     return { ok: true };
   } catch (error) {
     console.error("Error saving keeper data:", error);
