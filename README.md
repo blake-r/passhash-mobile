@@ -15,6 +15,7 @@ The most secure way to manage a password is to transform it into data that canno
 - **Deterministic Password Generation**: Generate the same password for the same site tag and master key combination
 - **Site Tag Hints**: Quick access to previously used site tags with their settings
 - **Keeper**: Saved site settings with file export/import for backup and transfer; unreadable data is detected and can be recovered from the legacy settings file
+- **Keeper Entry Actions**: Tap an entry to open its site tag and settings in the Generator, change the settings there and save them back to the entry; swipe an entry left to delete it, with undo on screen; long press offers both actions
 - **Settings Tab**: Interface language (English, German, Russian) and theme (system, dark, light)
 - **Auto-clear Master Key**: Master key is automatically cleared after 30 seconds of inactivity and immediately when the app is backgrounded
 - **Encrypted Keeper Storage**: Keeper data (site tags and their settings) is stored encrypted with AES-256-GCM; the device key lives in the platform secure storage (Android Keystore / iOS Keychain) and never leaves the device. Because the key is device-bound, keeper data restored from another device's backup cannot be decrypted: the app detects that state instead of showing an empty keeper

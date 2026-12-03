@@ -5,13 +5,17 @@ import {
   KEEPER_FIELD_KEYS,
   SLOT_SEPARATOR,
   SLOT_WIDTHS,
+  SWIPE_CLAIM_DISTANCE,
+  SWIPE_DELETE_WIDTH,
   createTagComparator,
   describeSettings,
   differingFields,
   filterEntries,
   formatSettingsSlots,
   formatSettingsSummary,
+  resolveSwipeOutcome,
   sortEntries,
+  swipeDeleteThreshold,
 } from "../keeper-view";
 import { toString } from "../site-tag";
 
@@ -194,5 +198,30 @@ describe("differingFields", () => {
     expect(differingFields(wildcard, concrete)).toEqual([]);
     expect(differingFields({ ...concrete, length: 12 }, concrete)).toEqual(["length"]);
     expect(differingFields({ ...concrete, digits: false }, concrete)).toEqual(["digits"]);
+  });
+});
+
+describe("swipe delete thresholds", () => {
+  it("keeps a short drag closed and snaps a revealed affordance open", () => {
+    expect(resolveSwipeOutcome(0, 348)).toBe("closed");
+    expect(resolveSwipeOutcome(-SWIPE_CLAIM_DISTANCE, 348)).toBe("closed");
+    expect(resolveSwipeOutcome(-SWIPE_DELETE_WIDTH / 2, 348)).toBe("reveal");
+    expect(resolveSwipeOutcome(-SWIPE_DELETE_WIDTH, 348)).toBe("reveal");
+  });
+
+  it("deletes only past half the row, so a reveal never loses data", () => {
+    expect(swipeDeleteThreshold(348)).toBe(174);
+    expect(resolveSwipeOutcome(-173, 348)).toBe("reveal");
+    expect(resolveSwipeOutcome(-174, 348)).toBe("delete");
+  });
+
+  it("never asks for a drag longer than a narrow row", () => {
+    expect(swipeDeleteThreshold(120)).toBe(120);
+    expect(resolveSwipeOutcome(-119, 120)).toBe("reveal");
+    expect(resolveSwipeOutcome(-120, 120)).toBe("delete");
+  });
+
+  it("ignores rightward travel", () => {
+    expect(resolveSwipeOutcome(200, 348)).toBe("closed");
   });
 });

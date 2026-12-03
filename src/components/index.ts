@@ -15,6 +15,9 @@ export type { CompactSettingRowProps } from "./CompactSettingRow";
 export { default as StatusMessage } from "./StatusMessage";
 export type { StatusMessageProps } from "./StatusMessage";
 
+export { default as SwipeableRow } from "./SwipeableRow";
+export type { SwipeableRowProps } from "./SwipeableRow";
+
 export { default as LengthSliderRow } from "./LengthSliderRow";
 export type { LengthSliderRowProps } from "./LengthSliderRow";
 

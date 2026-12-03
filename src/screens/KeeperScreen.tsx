@@ -1,13 +1,13 @@
 // KeeperScreen.tsx - Keeper data management screen
 // Based on QtQuick KeeperPage.qml from the original project
 
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { View, TextInput, StyleSheet, Platform, Alert, Text, ScrollView, TouchableOpacity } from "react-native";
 
-import { Button, StatusMessage } from "../components";
+import { Button, StatusMessage, SwipeableRow } from "../components";
 import { useAppStore } from "../state/app-store";
 import { useTheme, Theme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
@@ -15,6 +15,8 @@ import { isValidKeeperText, parseKeeperText, serializeKeeperData } from "../util
 import { exportKeeperToFile, isFileTransferAvailable, pickKeeperFileText } from "../utils/keeper-file";
 import { KEEPER_FILTER_THRESHOLD, describeSettings, filterEntries, formatSettingsSummary } from "../utils/keeper-view";
 import { toString } from "../utils/site-tag";
+
+import type { KeepObj } from "../utils/keeper";
 
 interface StatusMessageState {
   text: string;
@@ -80,11 +82,19 @@ function KeeperScreen(): React.JSX.Element {
   const restoreQuarantineEntry = useAppStore((state) => state.restoreQuarantineEntry);
   const retryKeeperLoad = useAppStore((state) => state.retryKeeperLoad);
   const refreshQuarantine = useAppStore((state) => state.refreshQuarantine);
+  const requestKeeperEdit = useAppStore((state) => state.requestKeeperEdit);
+  const removeKeeperEntry = useAppStore((state) => state.removeKeeperEntry);
+  const restoreKeeperEntry = useAppStore((state) => state.restoreKeeperEntry);
+
+  const navigation = useNavigation<{ navigate: (name: "Generator") => void }>();
 
   const [statusMsg, setStatusMsg] = useState<StatusMessageState>({ text: "", color: theme.textMuted });
   // Backup outcomes stay on screen: a toast that fades in 1.5s cannot be
   // compared against a file the user just saved somewhere else.
   const [receipt, setReceipt] = useState<string | null>(null);
+  // A committed swipe is deliberate but a wrong row is one finger away, so the deleted
+  // entry stays recoverable until it is dismissed or replaced by the next deletion.
+  const [deletedEntry, setDeletedEntry] = useState<KeepObj | null>(null);
   const [showRawData, setShowRawData] = useState(false);
   const [filterQuery, setFilterQuery] = useState("");
   const [showLegend, setShowLegend] = useState(false);
@@ -261,6 +271,60 @@ function KeeperScreen(): React.JSX.Element {
     ]);
   }, [entryCount, handleDiscardConfirmed, t]);
 
+  // Editing happens in the Generator because the tag is the password input and the
+  // settings are the generator's own controls; the keeper only hands the entry over.
+  const handleRowPress = useCallback(
+    (keepObj: KeepObj): void => {
+      if (requestKeeperEdit(toString(keepObj))) {
+        navigation.navigate("Generator");
+      }
+    },
+    [navigation, requestKeeperEdit],
+  );
+
+  const handleRowDelete = useCallback(
+    async (keepObj: KeepObj): Promise<boolean> => {
+      const removed = await removeKeeperEntry(toString(keepObj));
+      if (!removed) {
+        showStatus(t("keeper.delete.failed"), theme.status.error);
+        return false;
+      }
+      setDeletedEntry(removed);
+      return true;
+    },
+    [removeKeeperEntry, showStatus, t, theme],
+  );
+
+  const handleUndoDelete = useCallback(async (): Promise<void> => {
+    if (!deletedEntry) {
+      return;
+    }
+    const restored = await restoreKeeperEntry(deletedEntry);
+    if (restored) {
+      showStatus(t("keeper.delete.undone", { tag: toString(deletedEntry) }), theme.status.success);
+      setDeletedEntry(null);
+    } else {
+      showStatus(t("keeper.delete.undoFailed"), theme.status.error);
+    }
+  }, [deletedEntry, restoreKeeperEntry, showStatus, t, theme]);
+
+  const handleRowLongPress = useCallback(
+    (keepObj: KeepObj): void => {
+      Alert.alert(toString(keepObj), undefined, [
+        { text: t("keeper.row.openInGenerator"), onPress: (): void => handleRowPress(keepObj) },
+        {
+          text: t("keeper.row.delete"),
+          style: "destructive",
+          onPress: (): void => {
+            void handleRowDelete(keepObj);
+          },
+        },
+        { text: t("common.cancel"), style: "cancel" },
+      ]);
+    },
+    [handleRowDelete, handleRowPress, t],
+  );
+
   return (
     <ScrollView
       style={styles.container}
@@ -348,6 +412,7 @@ function KeeperScreen(): React.JSX.Element {
         <View style={styles.legendBody} testID="keeper-legend-body">
           <Text style={styles.legendText}>{t("keeper.legendSymbols")}</Text>
           <Text style={styles.legendText}>{t("keeper.openFieldsNote")}</Text>
+          <Text style={styles.legendText}>{t("keeper.legendActions")}</Text>
         </View>
       ) : null}
 
@@ -373,18 +438,45 @@ function KeeperScreen(): React.JSX.Element {
             const tag = toString(keepObj);
             const summary = formatSettingsSummary(keepObj.settings);
             return (
-              <View
+              <SwipeableRow
                 key={tag}
-                style={styles.entryRow}
-                accessible
-                accessibilityLabel={`${tag}, ${describeSettings(keepObj.settings, t)}`}
                 testID="keeper-entry-row"
+                style={styles.entryRow}
+                accessibilityLabel={`${tag}, ${describeSettings(keepObj.settings, t)}`}
+                accessibilityHint={t("keeper.row.hint")}
+                deleteLabel={t("keeper.row.deleteLabel", { tag })}
+                onPress={(): void => handleRowPress(keepObj)}
+                onLongPress={(): void => handleRowLongPress(keepObj)}
+                onDelete={(): Promise<boolean> => handleRowDelete(keepObj)}
               >
                 <Text style={styles.entryTag}>{tag}</Text>
                 <Text style={styles.entrySettings}>{summary}</Text>
-              </View>
+              </SwipeableRow>
             );
           })}
+        </View>
+      ) : null}
+
+      {/* Undo stays until dismissed or replaced: a deleted entry is one tap from back */}
+      {deletedEntry ? (
+        <View style={styles.receipt} testID="keeper-undo-bar">
+          <Text style={styles.receiptText}>{t("keeper.delete.done", { tag: toString(deletedEntry) })}</Text>
+          <TouchableOpacity
+            onPress={handleUndoDelete}
+            accessibilityRole="button"
+            accessibilityLabel={t("keeper.delete.undo")}
+            testID="keeper-undo-button"
+          >
+            <Text style={styles.undoAction}>{t("keeper.delete.undo")}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={(): void => setDeletedEntry(null)}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.cancel")}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Text style={styles.receiptDismiss}>×</Text>
+          </TouchableOpacity>
         </View>
       ) : null}
 
@@ -622,6 +714,11 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       fontSize: 18,
       lineHeight: 18,
       color: theme.textSecondary,
+    },
+    undoAction: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: theme.accentInk,
     },
     buttonRow: {
       flexDirection: "row",
