@@ -17,3 +17,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Jede Seite zeigt ihre Einstellungen als Symbolreihe mit Legende und Filter.
 - Der Keeper meldet, wenn Einstellungen nicht geöffnet werden können, und stellt sie her.
 - Screenreader beschreiben Einstellungen in Worten; helles Theme hat mehr Kontrast.
+- Keeper-Einträge lassen sich im Generator bearbeiten; nach links wischen löscht mit Rückgängig.
