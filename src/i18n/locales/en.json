@@ -117,7 +117,7 @@
     "discard": {
       "action": "Discard unreadable data",
       "confirmTitle": "Discard keeper data?",
-      "confirmMessage": "Entries removed from this device: {{count}}. A copy is kept for undo until the next destructive action.",
+      "confirmMessage": "Entries removed from this device: {{count}}. This cannot be undone.",
       "confirmOk": "Discard",
       "done": "Keeper data discarded",
       "failed": "Could not discard keeper data"
@@ -135,12 +135,22 @@
       "keepOnly": "Keep keeper only",
       "kept": "Legacy settings file deleted"
     },
-    "quarantine": {
-      "title": "Previous keeper data available",
-      "message": "Saved snapshots before destructive actions: {{count}}. Only the most recent one can be restored.",
-      "action": "Restore most recent",
-      "done": "Previous keeper data restored",
-      "failed": "Could not restore previous keeper data"
+    "backups": {
+      "title": "Backups written by the app",
+      "row": "{{slug}} · {{date}}",
+      "restore": "Restore",
+      "delete": "Delete",
+      "restoreConfirmTitle": "Restore this backup?",
+      "restoreConfirmMessage": "Keeper will be replaced by the backup from {{date}}.",
+      "restored": "Keeper restored from the backup of {{date}}",
+      "restoreFailed": "Could not restore the backup",
+      "deleteFailed": "Could not delete the backup"
+    },
+    "backupGate": {
+      "title": "No copy newer than your data",
+      "message": "Keeper changed after the last export. Import replaces all {{count}} entries on this device. Export first, then import.",
+      "exportFirst": "Export first",
+      "proceed": "Import without a copy"
     },
     "fieldNoDigits": "No digits",
     "fieldNoPunctuation": "No punctuation",

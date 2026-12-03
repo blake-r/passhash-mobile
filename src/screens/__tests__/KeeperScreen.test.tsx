@@ -1,3 +1,5 @@
+import * as Clipboard from "expo-clipboard";
+import { Alert } from "react-native";
 import { act, create, ReactTestRenderer } from "react-test-renderer";
 
 import { useAppStore } from "../../state/app-store";
@@ -21,6 +23,18 @@ jest.mock("../../utils/keeper-file", (): unknown => ({
   exportKeeperToFile: jest.fn(),
   pickKeeperFileText: jest.fn(),
 }));
+jest.mock("../../utils/keeper-backup", (): unknown => ({
+  listKeeperBackups: jest.fn(async () => []),
+  getLastKeeperExportAt: jest.fn(async () => null),
+  getLastKeeperChangeAt: jest.fn(async () => null),
+  recordKeeperExport: jest.fn(async () => undefined),
+  readKeeperBackup: jest.fn(async () => null),
+  deleteKeeperBackup: jest.fn(async () => true),
+}));
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 const wildcardSettings = {
   digits: null,
@@ -47,7 +61,9 @@ function setKeeper(status: "ok" | "key-lost" | "key-unavailable", entries: KeepO
     keeperData: new Map(entries.map((keepObj) => [keepObj.tag, keepObj])),
     keeperStatus: status,
     legacySweep: { kind: "none" },
-    quarantine: [],
+    backups: [],
+    lastExportAt: null,
+    lastChangeAt: null,
   });
 }
 
@@ -96,9 +112,11 @@ describe("KeeperScreen", () => {
       discardKeeper: jest.fn(async () => true),
       recoverFromLegacy: jest.fn(async () => []),
       keepKeeperOnly: jest.fn(async () => undefined),
-      restoreQuarantineEntry: jest.fn(async () => true),
+      restoreFromBackup: jest.fn(async () => true),
+      removeBackup: jest.fn(async () => true),
+      noteExported: jest.fn(async () => undefined),
       retryKeeperLoad: jest.fn(async () => undefined),
-      refreshQuarantine: jest.fn(async () => undefined),
+      refreshBackups: jest.fn(async () => undefined),
     });
   });
 
@@ -189,6 +207,69 @@ describe("KeeperScreen", () => {
     expect(hostNodes(renderer, "keeper-undo-bar")).toHaveLength(0);
 
     // The status line schedules its own fade-out; unmounting clears that timer.
+    act(() => {
+      renderer.unmount();
+    });
+  });
+
+  it("insists on an export before importing over data changed since the last one", async () => {
+    setKeeper("ok", [entry("bank.example", 16)]);
+    useAppStore.setState({ lastChangeAt: 2000, lastExportAt: 1000 });
+    (Clipboard.getStringAsync as jest.Mock).mockResolvedValueOnce("other=D8");
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const renderer = render();
+
+    await act(async () => {
+      await pressable(renderer, "paste-button").props.onPress();
+    });
+
+    expect(alertSpy.mock.calls[0][0]).toBe("No copy newer than your data");
+    act(() => {
+      renderer.unmount();
+    });
+  });
+
+  it("imports without the gate when the last export is newer than the data", async () => {
+    setKeeper("ok", [entry("bank.example", 16)]);
+    useAppStore.setState({ lastChangeAt: 1000, lastExportAt: 2000 });
+    (Clipboard.getStringAsync as jest.Mock).mockResolvedValueOnce("other=D8");
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const renderer = render();
+
+    await act(async () => {
+      await pressable(renderer, "paste-button").props.onPress();
+    });
+
+    expect(alertSpy.mock.calls[0][0]).toBe("Import confirmation");
+    act(() => {
+      renderer.unmount();
+    });
+  });
+
+  it("lists app backups and restores one after confirmation", async () => {
+    setKeeper("ok", [entry("bank.example", 16)]);
+    const uri = "file:///documents/keeper-backups/pre-encryption-20240101-120000.txt";
+    useAppStore.setState({
+      backups: [{ slug: "pre-encryption", fileName: "pre-encryption-20240101-120000.txt", uri, createdAt: 0 }],
+    });
+    const restoreFromBackup = jest.fn(async () => true);
+    useAppStore.setState({ restoreFromBackup });
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const renderer = render();
+
+    expect(hostNodes(renderer, "keeper-backup-restore")).toHaveLength(1);
+
+    act(() => {
+      pressable(renderer, "keeper-backup-restore").props.onPress();
+    });
+    expect(alertSpy.mock.calls[0][0]).toBe("Restore this backup?");
+
+    const buttons = alertSpy.mock.calls[0][2] as { text: string; onPress?: () => Promise<void> }[];
+    await act(async () => {
+      await buttons[1].onPress?.();
+    });
+    expect(restoreFromBackup).toHaveBeenCalledWith(uri);
+
     act(() => {
       renderer.unmount();
     });

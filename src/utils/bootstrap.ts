@@ -7,8 +7,9 @@
 
 import { useAppStore } from "../state/app-store";
 
-import { loadCounters } from "./diagnostics";
+import { incrementCounter, loadCounters } from "./diagnostics";
 import { findMissingTags } from "./keeper";
+import { writeKeeperBackup } from "./keeper-backup";
 import { evaluateLegacySweep } from "./legacy-keeper";
 import { checkQtMigrationAvailable, deleteLegacyQtSettings, performQtMigration } from "./QtSettingsMigration";
 import {
@@ -17,7 +18,32 @@ import {
   loadGeneratorSettings,
   loadKeeperState,
   loadThemePreference,
+  writeKeeper,
 } from "./storage";
+
+import type { KeeperState } from "./storage";
+
+/**
+ * Upgrades plaintext keeper to ciphertext at a known point in startup instead of
+ * on the first unrelated write, so the pre-encryption copy can be backed up
+ * before the only readable form of the data becomes a device key.
+ *
+ * The backup is best effort: encryption proceeds when it fails, because leaving
+ * passwords readable by any process with storage access is the worse outcome.
+ */
+async function encryptLegacyKeeper(state: KeeperState): Promise<KeeperState> {
+  if (state.status !== "legacy-plaintext" || state.text.length === 0) {
+    return state;
+  }
+  const backup = await writeKeeperBackup("pre-encryption", state.text);
+  incrementCounter(backup ? "keeper.migrate.backupWritten" : "keeper.migrate.backupFailed");
+  const written = await writeKeeper(state.text, "migrate");
+  if (!written.ok) {
+    return state;
+  }
+  incrementCounter("keeper.migrate.encrypted");
+  return loadKeeperState();
+}
 
 export async function bootstrapApp(): Promise<void> {
   await loadCounters();
@@ -46,7 +72,9 @@ export async function bootstrapApp(): Promise<void> {
     }
   }
 
+  keeperState = await encryptLegacyKeeper(keeperState);
+
   const sweep = await evaluateLegacySweep(keeperState);
   useAppStore.getState().applyLoadedPayload({ settings, themePreference, keeperState, sweep });
-  await useAppStore.getState().refreshQuarantine();
+  await useAppStore.getState().refreshBackups();
 }

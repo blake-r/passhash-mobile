@@ -17,6 +17,7 @@ import { KEEPER_FILTER_THRESHOLD, describeSettings, filterEntries, formatSetting
 import { toString } from "../utils/site-tag";
 
 import type { KeepObj } from "../utils/keeper";
+import type { KeeperBackup } from "../utils/keeper-backup";
 
 interface StatusMessageState {
   text: string;
@@ -74,14 +75,18 @@ function KeeperScreen(): React.JSX.Element {
   const keeperData = useAppStore((state) => state.keeperData);
   const keeperStatus = useAppStore((state) => state.keeperStatus);
   const legacySweep = useAppStore((state) => state.legacySweep);
-  const quarantine = useAppStore((state) => state.quarantine);
+  const backups = useAppStore((state) => state.backups);
+  const lastExportAt = useAppStore((state) => state.lastExportAt);
+  const lastChangeAt = useAppStore((state) => state.lastChangeAt);
   const importKeeperText = useAppStore((state) => state.importKeeperText);
   const discardKeeper = useAppStore((state) => state.discardKeeper);
   const recoverFromLegacy = useAppStore((state) => state.recoverFromLegacy);
   const keepKeeperOnly = useAppStore((state) => state.keepKeeperOnly);
-  const restoreQuarantineEntry = useAppStore((state) => state.restoreQuarantineEntry);
+  const restoreFromBackup = useAppStore((state) => state.restoreFromBackup);
+  const removeBackup = useAppStore((state) => state.removeBackup);
+  const noteExported = useAppStore((state) => state.noteExported);
   const retryKeeperLoad = useAppStore((state) => state.retryKeeperLoad);
-  const refreshQuarantine = useAppStore((state) => state.refreshQuarantine);
+  const refreshBackups = useAppStore((state) => state.refreshBackups);
   const requestKeeperEdit = useAppStore((state) => state.requestKeeperEdit);
   const removeKeeperEntry = useAppStore((state) => state.removeKeeperEntry);
   const restoreKeeperEntry = useAppStore((state) => state.restoreKeeperEntry);
@@ -103,10 +108,12 @@ function KeeperScreen(): React.JSX.Element {
   const visibleEntries = useMemo(() => filterEntries(filterQuery, keeperData), [filterQuery, keeperData]);
   const entryCount = keeperData.size;
   const readable = keeperStatus === "ok" || keeperStatus === "legacy-plaintext";
+  // An export older than the last change is a copy of data the user no longer has.
+  const exportStale = entryCount > 0 && lastChangeAt !== null && (lastExportAt === null || lastChangeAt > lastExportAt);
 
   useEffect((): void => {
-    refreshQuarantine();
-  }, [refreshQuarantine]);
+    refreshBackups();
+  }, [refreshBackups]);
 
   // The screen stays mounted between tab switches, so a filter typed once would silently
   // hide entries the next time the tab is opened.
@@ -129,6 +136,7 @@ function KeeperScreen(): React.JSX.Element {
       const result = await exportKeeperToFile(keeperText);
       if (result.status === "shared") {
         setReceipt(t("keeper.exportReceipt", { fileName: result.fileName, count: entryCount }));
+        await noteExported();
       } else {
         showStatus(t("keeper.exportFileUnavailable"), theme.status.warning);
       }
@@ -136,7 +144,7 @@ function KeeperScreen(): React.JSX.Element {
       console.error("Keeper file export failed:", error);
       showStatus(t("keeper.exportFileFailed"), theme.status.error);
     }
-  }, [keeperText, entryCount, showStatus, t, theme]);
+  }, [keeperText, entryCount, noteExported, showStatus, t, theme]);
 
   const handleExportClipboard = useCallback(async (): Promise<void> => {
     if (!keeperText) {
@@ -151,12 +159,8 @@ function KeeperScreen(): React.JSX.Element {
     }
   }, [keeperText, showStatus, t, theme]);
 
-  const applyImportedText = useCallback(
-    async (text: string, sourceLabel: string): Promise<void> => {
-      if (!isValidKeeperText(text)) {
-        showStatus(t("keeper.invalidClipboard"), theme.status.error);
-        return;
-      }
+  const confirmImport = useCallback(
+    (text: string, sourceLabel: string): void => {
       const parsedCount = parseKeeperText(text).size;
       Alert.alert(
         t("keeper.importConfirmation.title"),
@@ -189,6 +193,31 @@ function KeeperScreen(): React.JSX.Element {
       );
     },
     [entryCount, importKeeperText, showStatus, t, theme],
+  );
+
+  const applyImportedText = useCallback(
+    async (text: string, sourceLabel: string): Promise<void> => {
+      if (!isValidKeeperText(text)) {
+        showStatus(t("keeper.invalidClipboard"), theme.status.error);
+        return;
+      }
+      // Import replaces keeper wholesale; without a copy newer than the data it is
+      // about to destroy, the user is one tap away from an unrecoverable loss.
+      if (exportStale) {
+        Alert.alert(t("keeper.backupGate.title"), t("keeper.backupGate.message", { count: entryCount }), [
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("keeper.backupGate.proceed"),
+            style: "destructive",
+            onPress: (): void => confirmImport(text, sourceLabel),
+          },
+          { text: t("keeper.backupGate.exportFirst"), onPress: (): void => void handleExportFile() },
+        ]);
+        return;
+      }
+      confirmImport(text, sourceLabel);
+    },
+    [confirmImport, entryCount, exportStale, handleExportFile, showStatus, t, theme],
   );
 
   const handleImportFile = useCallback(async (): Promise<void> => {
@@ -233,25 +262,46 @@ function KeeperScreen(): React.JSX.Element {
     } else {
       showStatus(t("keeper.recoverLegacy.failed"), theme.status.error);
     }
-    await refreshQuarantine();
-  }, [recoverFromLegacy, refreshQuarantine, showStatus, t, theme]);
+  }, [recoverFromLegacy, showStatus, t, theme]);
 
   const handleKeepKeeperOnly = useCallback(async (): Promise<void> => {
     await keepKeeperOnly();
     showStatus(t("keeper.mergeLegacy.kept", {}), theme.status.info);
-    await refreshQuarantine();
-  }, [keepKeeperOnly, refreshQuarantine, showStatus, t, theme]);
+  }, [keepKeeperOnly, showStatus, t, theme]);
 
-  const handleRestoreQuarantine = useCallback(
-    async (id: string): Promise<void> => {
-      const restored = await restoreQuarantineEntry(id);
-      if (restored) {
-        showStatus(t("keeper.quarantine.done"), theme.status.success);
-      } else {
-        showStatus(t("keeper.quarantine.failed"), theme.status.error);
+  const handleRestoreBackup = useCallback(
+    (backup: KeeperBackup): void => {
+      Alert.alert(
+        t("keeper.backups.restoreConfirmTitle"),
+        t("keeper.backups.restoreConfirmMessage", { date: formatBackupDate(backup.createdAt) }),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("keeper.backups.restore"),
+            style: "destructive",
+            onPress: async (): Promise<void> => {
+              const restored = await restoreFromBackup(backup.uri);
+              if (restored) {
+                setReceipt(t("keeper.backups.restored", { date: formatBackupDate(backup.createdAt) }));
+              } else {
+                showStatus(t("keeper.backups.restoreFailed"), theme.status.error);
+              }
+            },
+          },
+        ],
+      );
+    },
+    [restoreFromBackup, showStatus, t, theme],
+  );
+
+  const handleDeleteBackup = useCallback(
+    async (backup: KeeperBackup): Promise<void> => {
+      const removed = await removeBackup(backup.uri);
+      if (!removed) {
+        showStatus(t("keeper.backups.deleteFailed"), theme.status.error);
       }
     },
-    [restoreQuarantineEntry, showStatus, t, theme],
+    [removeBackup, showStatus, t, theme],
   );
 
   const handleDiscardConfirmed = useCallback(async (): Promise<void> => {
@@ -261,8 +311,7 @@ function KeeperScreen(): React.JSX.Element {
     } else {
       showStatus(t("keeper.discard.failed"), theme.status.error);
     }
-    await refreshQuarantine();
-  }, [discardKeeper, refreshQuarantine, showStatus, t, theme]);
+  }, [discardKeeper, showStatus, t, theme]);
 
   const handleDiscardPress = useCallback((): void => {
     Alert.alert(t("keeper.discard.confirmTitle"), t("keeper.discard.confirmMessage", { count: entryCount }), [
@@ -385,15 +434,35 @@ function KeeperScreen(): React.JSX.Element {
         />
       )}
 
-      {/* Undo for destructive operations */}
-      {quarantine.length > 0 && keeperStatus !== "key-lost" && (
-        <KeeperBanner
-          tone={theme.textSecondary}
-          title={t("keeper.quarantine.title")}
-          message={t("keeper.quarantine.message", { count: quarantine.length })}
-          actions={[{ label: t("keeper.quarantine.action"), onPress: () => handleRestoreQuarantine(quarantine[0].id) }]}
-        />
-      )}
+      {/* Backups the app wrote itself: named, dated, and restorable one by one */}
+      {backups.length > 0 ? (
+        <View style={styles.backupList} testID="keeper-backup-list">
+          <Text style={styles.backupTitle}>{t("keeper.backups.title")}</Text>
+          {backups.map((backup) => (
+            <View key={backup.uri} style={styles.backupRow}>
+              <Text style={styles.backupLabel}>
+                {t("keeper.backups.row", { slug: backup.slug, date: formatBackupDate(backup.createdAt) })}
+              </Text>
+              <TouchableOpacity
+                onPress={(): void => handleRestoreBackup(backup)}
+                accessibilityRole="button"
+                accessibilityLabel={t("keeper.backups.restore")}
+                testID="keeper-backup-restore"
+              >
+                <Text style={styles.backupAction}>{t("keeper.backups.restore")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={(): void => void handleDeleteBackup(backup)}
+                accessibilityRole="button"
+                accessibilityLabel={t("keeper.backups.delete")}
+                testID="keeper-backup-delete"
+              >
+                <Text style={styles.backupDelete}>{t("keeper.backups.delete")}</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {/* The symbols are compact by design; this is the one place that explains them,
           and it stays collapsed so it costs a line rather than a screenful. */}
@@ -720,6 +789,41 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       fontWeight: "600",
       color: theme.accentInk,
     },
+    backupList: {
+      borderWidth: 1,
+      borderColor: theme.cardBorder,
+      borderRadius: theme.radii.card,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      marginBottom: 8,
+      backgroundColor: theme.card,
+    },
+    backupTitle: {
+      fontSize: 13,
+      fontWeight: "bold",
+      color: theme.text,
+      marginBottom: 6,
+    },
+    backupRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 4,
+    },
+    backupLabel: {
+      flex: 1,
+      fontSize: 12,
+      color: theme.textSecondary,
+    },
+    backupAction: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: theme.accentInk,
+    },
+    backupDelete: {
+      fontSize: 12,
+      color: theme.status.error,
+    },
     buttonRow: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -751,3 +855,7 @@ function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
 }
 
 export default KeeperScreen;
+
+function formatBackupDate(at: number): string {
+  return new Date(at).toLocaleString();
+}
