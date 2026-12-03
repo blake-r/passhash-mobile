@@ -19,4 +19,4 @@ Keep lines short and written for users — no file names or internal refactors.
 - Screen readers now describe each saved site's settings in plain words instead of symbol names.
 - Legend links and the active tab label are easier to read in the light theme; unset settings show a centered marker so the symbol row stays even.
 - Saved sites and their hints load again: the previous build could not open the encrypted keeper.
-- The generated password is copied again, and the password field can be selected and copied by hand.
+- The generated password is copied again, and a Copy button next to the password field copies it on demand.
