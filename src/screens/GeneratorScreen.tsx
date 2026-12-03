@@ -100,29 +100,36 @@ function GeneratorScreen(): React.JSX.Element {
     };
   }, [clearMasterKeyTimer]);
 
-  // Copy to clipboard when hash word changes (clipboard is auto-cleared after 30s)
-  useEffect(() => {
+  // Clipboard is auto-cleared after 30s
+  const copyPassword = useCallback(() => {
     if (hashWord.length === 0) {
       return;
     }
-    let cancelled = false;
     copyWithAutoClear(hashWord).then(
       (): void => {
-        if (!cancelled) {
-          showStatus(t("generator.password.copied"), theme.status.success);
-        }
+        showStatus(t("generator.password.copied"), theme.status.success);
       },
       (error: unknown): void => {
         console.error("Clipboard copy failed:", error);
-        if (!cancelled) {
-          showStatus(t("generator.password.copyFailed"), theme.status.warning);
-        }
+        showStatus(t("generator.password.copyFailed"), theme.status.warning);
       },
     );
-    return (): void => {
-      cancelled = true;
-    };
   }, [hashWord, showStatus, t, theme]);
+
+  // Copy to clipboard when a new password appears; copyPassword changes identity on theme
+  // and language switches, which must not count as a new password.
+  const autoCopiedRef = useRef("");
+  useEffect(() => {
+    if (hashWord.length === 0) {
+      autoCopiedRef.current = "";
+      return;
+    }
+    if (autoCopiedRef.current === hashWord) {
+      return;
+    }
+    autoCopiedRef.current = hashWord;
+    copyPassword();
+  }, [hashWord, copyPassword]);
 
   // Clear secrets immediately when the app is backgrounded
   useEffect(() => {
@@ -508,16 +515,27 @@ function GeneratorScreen(): React.JSX.Element {
           <View style={styles.inputRow}>
             <Text style={styles.inputLabel}>{t("generator.password.label")}</Text>
             {hashWord ? (
-              <TextInput
-                style={[styles.textInput, styles.passwordOutput]}
-                value={hashWord}
-                showSoftInputOnFocus={false}
-                selectTextOnFocus
-                accessibilityLabel={t("generator.password.label")}
-                accessibilityRole="text"
-                accessibilityHint="Generated password, select it to copy"
-                testID="password-output"
-              />
+              <View style={styles.passwordRow}>
+                <TextInput
+                  style={[styles.textInput, styles.passwordOutput]}
+                  value={hashWord}
+                  readOnly
+                  accessibilityLabel={t("generator.password.label")}
+                  accessibilityRole="text"
+                  accessibilityHint="Generated password, use the copy button to copy it"
+                  testID="password-output"
+                />
+                <TouchableOpacity
+                  style={styles.copyButton}
+                  onPress={copyPassword}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("generator.password.copy")}
+                  accessibilityHint="Copy the generated password into the clipboard"
+                  testID="password-copy-button"
+                >
+                  <Text style={styles.copyButtonText}>{t("generator.password.copy")}</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <Button
                 title="generator.buttons.generate"

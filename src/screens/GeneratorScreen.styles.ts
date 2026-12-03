@@ -88,6 +88,25 @@ export function makeStyles(theme: Theme): ReturnType<typeof StyleSheet.create> {
       color: theme.text,
       fontWeight: "600",
     },
+    passwordRow: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    copyButton: {
+      height: 48,
+      minWidth: 64,
+      marginLeft: 8,
+      paddingHorizontal: 12,
+      justifyContent: "center",
+      alignItems: "center",
+      borderRadius: theme.radii.control,
+      backgroundColor: theme.accent,
+    },
+    copyButtonText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: theme.accentText,
+    },
     bumpButton: {
       position: "absolute",
       right: 0,
