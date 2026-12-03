@@ -7,7 +7,15 @@ import { useTranslation } from "react-i18next";
 import { View, Text, ScrollView, TextInput, TouchableOpacity, AppState } from "react-native";
 
 import { PassHashCommon } from "../algorithms/passhash";
-import { Button, StatusMessage, Card, CompactSettingRow, LengthSliderRow, SiteHintsDropdown } from "../components";
+import {
+  Button,
+  StatusMessage,
+  Card,
+  ClipboardIcon,
+  CompactSettingRow,
+  LengthSliderRow,
+  SiteHintsDropdown,
+} from "../components";
 import { useAppStore, GeneratorSettings, generatorSettingsToCodes } from "../state/app-store";
 import { useTheme } from "../theme";
 import { copyWithAutoClear } from "../utils/clipboard";
@@ -533,7 +541,7 @@ function GeneratorScreen(): React.JSX.Element {
                   accessibilityHint="Copy the generated password into the clipboard"
                   testID="password-copy-button"
                 >
-                  <Text style={styles.copyButtonText}>{t("generator.password.copy")}</Text>
+                  <ClipboardIcon color={theme.accentText} />
                 </TouchableOpacity>
               </View>
             ) : (
