@@ -52,3 +52,6 @@ Gemfile.lock
 
 # Play release notes are generated from fastlane/release-notes/<locale>.md
 fastlane/metadata/android/*/changelogs/
+
+# Local agent workspace: plans, reports, worktrees, Gradle home, AVD images
+.agents/
